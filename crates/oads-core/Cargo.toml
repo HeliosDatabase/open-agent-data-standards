@@ -9,7 +9,7 @@ repository.workspace = true
 description = "Zero-storage vendor-neutral core traits, parsers, canonical codecs, and error SQLSTATEs for Open Agent-Data Standards (OADS-001..020)."
 
 [features]
-default = ["wave1"]
+default = ["wave1", "wave2", "wave3"]
 wave1 = ["spectx", "branchgym", "trusttags", "ctxql", "ocb-mind", "polyspec"]
 spectx = []
 branchgym = []

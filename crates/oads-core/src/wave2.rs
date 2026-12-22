@@ -1,0 +1,330 @@
+#![forbid(unsafe_code)]
+//! Wave 2 Open Agent-Data Standards (`OADS-007`..`OADS-013`) vendor-neutral ASTs,
+//! canonical JCS codecs, and pure-Rust validation helpers.
+
+use crate::error::OadsError;
+use crate::jcs::JsonValue;
+use crate::sha256::oci_digest;
+
+/// `OADS-007` ToolDDL: declarative SQL/procedure exposure as governed MCP tools.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AgentToolSpec {
+    pub name: String,
+    pub source_object: String,
+    pub description: String,
+    pub read_only: bool,
+    pub required_role: Option<String>,
+}
+
+impl AgentToolSpec {
+    pub fn to_canonical_json(&self) -> String {
+        JsonValue::object(vec![
+            ("description", JsonValue::Str(self.description.clone())),
+            ("name", JsonValue::Str(self.name.clone())),
+            ("read_only", JsonValue::Bool(self.read_only)),
+            (
+                "required_role",
+                self.required_role
+                    .as_ref()
+                    .map_or(JsonValue::Null, |r| JsonValue::Str(r.clone())),
+            ),
+            ("source_object", JsonValue::Str(self.source_object.clone())),
+        ])
+        .to_canonical_json()
+    }
+}
+
+/// `OADS-008` LiveBind: reactive query binding over delta materialized views.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct LiveBindingSpec {
+    pub name: String,
+    pub query_sql: String,
+    pub target_channel: String,
+    pub rls_scoped: bool,
+}
+
+impl LiveBindingSpec {
+    pub fn to_canonical_json(&self) -> String {
+        JsonValue::object(vec![
+            ("name", JsonValue::Str(self.name.clone())),
+            ("query_sql", JsonValue::Str(self.query_sql.clone())),
+            ("rls_scoped", JsonValue::Bool(self.rls_scoped)),
+            ("target_channel", JsonValue::Str(self.target_channel.clone())),
+        ])
+        .to_canonical_json()
+    }
+}
+
+/// `OADS-009` GhostBranch: format-preserving masking rule applied on read.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MaskKind {
+    Redact,
+    Hash,
+    Synthetic,
+    Tokenize,
+}
+
+impl MaskKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Redact => "REDACT",
+            Self::Hash => "HASH",
+            Self::Synthetic => "SYNTHETIC",
+            Self::Tokenize => "TOKENIZE",
+        }
+    }
+
+    pub fn parse(raw: &str) -> Result<Self, OadsError> {
+        match raw.trim().to_ascii_uppercase().as_str() {
+            "REDACT" => Ok(Self::Redact),
+            "HASH" => Ok(Self::Hash),
+            "SYNTHETIC" => Ok(Self::Synthetic),
+            "TOKENIZE" => Ok(Self::Tokenize),
+            other => Err(OadsError::MaskPolicyError(format!(
+                "unknown mask kind '{other}'; expected REDACT|HASH|SYNTHETIC|TOKENIZE"
+            ))),
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct MaskRule {
+    pub table: String,
+    pub column: String,
+    pub kind: MaskKind,
+}
+
+impl MaskRule {
+    pub fn apply_text(&self, value: &str) -> String {
+        match self.kind {
+            MaskKind::Redact => "[REDACTED]".to_string(),
+            MaskKind::Hash => oci_digest(value.as_bytes()),
+            MaskKind::Synthetic => {
+                if value.contains('@') {
+                    let digest = oci_digest(value.as_bytes());
+                    let suffix = digest.get(7..15).unwrap_or("00000000");
+                    format!("anon-{suffix}@example.invalid")
+                } else {
+                    let digest = oci_digest(value.as_bytes());
+                    let suffix = digest.get(7..15).unwrap_or("00000000");
+                    format!("syn_{suffix}")
+                }
+            }
+            MaskKind::Tokenize => {
+                let digest = oci_digest(value.as_bytes());
+                let suffix = digest.get(7..19).unwrap_or("000000000000");
+                format!("tok_{suffix}")
+            }
+        }
+    }
+}
+
+/// `OADS-010` AgentWASM: module magic/header validator and sandbox limits.
+pub const WASM_MAGIC: [u8; 4] = [0x00, 0x61, 0x73, 0x6d];
+pub const WASM_VERSION_1: [u8; 4] = [0x01, 0x00, 0x00, 0x00];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WasmSandboxLimits {
+    pub max_module_bytes: usize,
+    pub fuel_limit: u64,
+    pub max_memory_bytes: usize,
+}
+
+impl Default for WasmSandboxLimits {
+    fn default() -> Self {
+        Self {
+            max_module_bytes: 4 * 1024 * 1024,
+            fuel_limit: 1_000_000,
+            max_memory_bytes: 16 * 1024 * 1024,
+        }
+    }
+}
+
+/// Validate WebAssembly binary magic, version 1 header, and size bounds.
+pub fn validate_wasm_module(bytes: &[u8], limits: &WasmSandboxLimits) -> Result<String, OadsError> {
+    if bytes.len() > limits.max_module_bytes {
+        return Err(OadsError::WasmSandboxViolation(format!(
+            "module size {} exceeds limit {}",
+            bytes.len(),
+            limits.max_module_bytes
+        )));
+    }
+    if bytes.len() < 8 {
+        return Err(OadsError::WasmSandboxViolation(
+            "module shorter than 8-byte WASM header".into(),
+        ));
+    }
+    if bytes.get(..4) != Some(&WASM_MAGIC) {
+        return Err(OadsError::WasmSandboxViolation(
+            "invalid WASM magic bytes".into(),
+        ));
+    }
+    if bytes.get(4..8) != Some(&WASM_VERSION_1) {
+        return Err(OadsError::WasmSandboxViolation(
+            "unsupported WASM binary version (expected v1)".into(),
+        ));
+    }
+    Ok(oci_digest(bytes))
+}
+
+/// `OADS-011` SemCacheWire: semantic cache entry key metadata.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SemCacheScope {
+    pub role: String,
+    pub tenant_id: String,
+    pub key_hash: String,
+}
+
+impl SemCacheScope {
+    pub fn cache_namespace(&self) -> String {
+        oci_digest(
+            JsonValue::object(vec![
+                ("key_hash", JsonValue::Str(self.key_hash.clone())),
+                ("role", JsonValue::Str(self.role.clone())),
+                ("tenant_id", JsonValue::Str(self.tenant_id.clone())),
+            ])
+            .to_canonical_json()
+            .as_bytes(),
+        )
+    }
+}
+
+/// `OADS-012` ContractSQL: rolling versioned schema contract & column lens.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ColumnLens {
+    pub source_column: String,
+    pub target_column: String,
+    pub default_expr: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SchemaContract {
+    pub name: String,
+    pub version: u32,
+    pub table: String,
+    pub required_columns: Vec<String>,
+    pub lenses: Vec<ColumnLens>,
+}
+
+impl SchemaContract {
+    pub fn validate_columns(&self, present_columns: &[String]) -> Result<(), OadsError> {
+        for req in &self.required_columns {
+            let exists = present_columns
+                .iter()
+                .any(|c| c.eq_ignore_ascii_case(req));
+            let bridged = self
+                .lenses
+                .iter()
+                .any(|l| l.target_column.eq_ignore_ascii_case(req));
+            if !exists && !bridged {
+                return Err(OadsError::ContractViolation(format!(
+                    "contract '{}' v{} missing required column '{req}' on table '{}'",
+                    self.name, self.version, self.table
+                )));
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `OADS-013` DataLease: time-bounded, quota-capped capability token descriptor.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DataLease {
+    pub lease_id: String,
+    pub principal: String,
+    pub tables: Vec<String>,
+    pub max_rows: u64,
+    pub expires_at_unix_secs: u64,
+    pub client_key_hash: Option<String>,
+    pub revoked: bool,
+}
+
+impl DataLease {
+    pub fn check_access(
+        &self,
+        table: &str,
+        requested_rows: u64,
+        now_unix_secs: u64,
+        presented_key_hash: Option<&str>,
+    ) -> Result<(), OadsError> {
+        if self.revoked {
+            return Err(OadsError::LeaseDenied(format!("lease '{}' is revoked", self.lease_id)));
+        }
+        if now_unix_secs > self.expires_at_unix_secs {
+            return Err(OadsError::LeaseDenied(format!("lease '{}' has expired", self.lease_id)));
+        }
+        if let Some(expected) = self.client_key_hash.as_deref() {
+            if presented_key_hash != Some(expected) {
+                return Err(OadsError::LeaseDenied(format!(
+                    "lease '{}' key hash mismatch",
+                    self.lease_id
+                )));
+            }
+        }
+        let table_ok = self
+            .tables
+            .iter()
+            .any(|t| t == "*" || t.eq_ignore_ascii_case(table));
+        if !table_ok {
+            return Err(OadsError::LeaseDenied(format!(
+                "lease '{}' does not permit table '{table}'",
+                self.lease_id
+            )));
+        }
+        if requested_rows > self.max_rows {
+            return Err(OadsError::LeaseDenied(format!(
+                "lease '{}' row cap exceeded ({requested_rows} > {})",
+                self.lease_id, self.max_rows
+            )));
+        }
+        Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn validates_wasm_header_and_rejects_bad_magic() {
+        let valid = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
+        let digest = validate_wasm_module(&valid, &WasmSandboxLimits::default()).expect("valid wasm");
+        assert!(digest.starts_with("sha256:"));
+        let err = validate_wasm_module(b"not-wasm", &WasmSandboxLimits::default()).unwrap_err();
+        assert_eq!(err.sqlstate(), "AW001");
+    }
+
+    #[test]
+    fn mask_rules_preserve_format_without_leaking_plaintext() {
+        let rule = MaskRule {
+            table: "users".into(),
+            column: "email".into(),
+            kind: MaskKind::Synthetic,
+        };
+        let masked = rule.apply_text("alice@example.com");
+        assert!(masked.ends_with("@example.invalid"));
+        assert!(!masked.contains("alice"));
+    }
+
+    #[test]
+    fn data_lease_enforces_expiry_key_hash_and_row_cap() {
+        let lease = DataLease {
+            lease_id: "l1".into(),
+            principal: "agent_a".into(),
+            tables: vec!["orders".into()],
+            max_rows: 100,
+            expires_at_unix_secs: 200,
+            client_key_hash: Some("sha256:abc".into()),
+            revoked: false,
+        };
+        assert!(lease.check_access("orders", 50, 150, Some("sha256:abc")).is_ok());
+        assert_eq!(
+            lease.check_access("orders", 50, 150, Some("sha256:wrong")).unwrap_err().sqlstate(),
+            "DL001"
+        );
+        assert_eq!(
+            lease.check_access("orders", 50, 201, Some("sha256:abc")).unwrap_err().sqlstate(),
+            "DL001"
+        );
+    }
+}

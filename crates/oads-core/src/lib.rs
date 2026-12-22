@@ -28,6 +28,12 @@ pub mod ocb;
 #[cfg(feature = "polyspec")]
 pub mod polyspec;
 
+#[cfg(feature = "wave2")]
+pub mod wave2;
+
+#[cfg(feature = "wave3")]
+pub mod wave3;
+
 pub const OADS_SPEC_VERSION: &str = "0.1.0";
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

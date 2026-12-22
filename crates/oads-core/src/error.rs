@@ -103,8 +103,14 @@ impl fmt::Display for OadsError {
             Self::GuardInvariantFailed { guard, detail } => {
                 write!(f, "[{code}] guard invariant failed ({guard}): {detail}")
             }
-            Self::RebaseConflict { proposal, conflicts } => {
-                write!(f, "[{code}] rebase conflict on proposal {proposal}: {conflicts} conflict(s)")
+            Self::RebaseConflict {
+                proposal,
+                conflicts,
+            } => {
+                write!(
+                    f,
+                    "[{code}] rebase conflict on proposal {proposal}: {conflicts} conflict(s)"
+                )
             }
             Self::ProposalExpired(p) => write!(f, "[{code}] proposal expired: {p}"),
             Self::TaintPolicyViolation { policy, detail } => {
@@ -112,7 +118,10 @@ impl fmt::Display for OadsError {
             }
             Self::InvalidGymEpisode(msg) => write!(f, "[{code}] invalid gym episode: {msg}"),
             Self::TokenBudgetExceeded { requested, budget } => {
-                write!(f, "[{code}] pinned tokens ({requested}) exceed budget ({budget})")
+                write!(
+                    f,
+                    "[{code}] pinned tokens ({requested}) exceed budget ({budget})"
+                )
             }
             Self::InvalidSyntax(msg) => write!(f, "[{code}] syntax error: {msg}"),
             Self::UnsupportedProtocol(p) => {

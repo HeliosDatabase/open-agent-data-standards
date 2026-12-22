@@ -38,7 +38,12 @@ pub trait OadsBranchProvider {
 }
 
 pub trait OadsProposalProvider {
-    fn open_proposal(&self, name: &str, ttl_secs: u64, guards: &[String]) -> Result<String, OadsError>;
+    fn open_proposal(
+        &self,
+        name: &str,
+        ttl_secs: u64,
+        guards: &[String],
+    ) -> Result<String, OadsError>;
     fn prove_proposal(&self, name: &str) -> Result<String, OadsError>;
     fn promote_proposal(&self, name: &str, rebase: bool) -> Result<u64, OadsError>;
     fn revert_proposal(&self, name: &str) -> Result<(), OadsError>;
@@ -72,34 +77,58 @@ pub trait OadsReceiptSigner {
 pub trait OadsToolProvider {
     fn register_tool(&self, name: &str, source_object: &str) -> Result<(), OadsError> {
         let _ = (name, source_object);
-        Err(OadsError::FeatureNotSupported("OADS-007/register_tool".into()))
+        Err(OadsError::FeatureNotSupported(
+            "OADS-007/register_tool".into(),
+        ))
     }
 }
 
 pub trait OadsWasmProvider {
-    fn execute_wasm(&self, name: &str, input_json: &str, fuel_limit: u64) -> Result<String, OadsError> {
+    fn execute_wasm(
+        &self,
+        name: &str,
+        input_json: &str,
+        fuel_limit: u64,
+    ) -> Result<String, OadsError> {
         let _ = (name, input_json, fuel_limit);
-        Err(OadsError::FeatureNotSupported("OADS-010/execute_wasm".into()))
+        Err(OadsError::FeatureNotSupported(
+            "OADS-010/execute_wasm".into(),
+        ))
     }
 }
 
 pub trait OadsSemCacheProvider {
-    fn lookup_semantic(&self, scope_hash: &str, query_text: &str) -> Result<Option<String>, OadsError> {
+    fn lookup_semantic(
+        &self,
+        scope_hash: &str,
+        query_text: &str,
+    ) -> Result<Option<String>, OadsError> {
         let _ = (scope_hash, query_text);
-        Err(OadsError::FeatureNotSupported("OADS-011/lookup_semantic".into()))
+        Err(OadsError::FeatureNotSupported(
+            "OADS-011/lookup_semantic".into(),
+        ))
     }
 }
 
 pub trait OadsKvStoreProvider {
-    fn put_kv_block(&self, namespace: &str, prefix_hash: &str, bytes: &[u8]) -> Result<String, OadsError> {
+    fn put_kv_block(
+        &self,
+        namespace: &str,
+        prefix_hash: &str,
+        bytes: &[u8],
+    ) -> Result<String, OadsError> {
         let _ = (namespace, prefix_hash, bytes);
-        Err(OadsError::FeatureNotSupported("OADS-015/put_kv_block".into()))
+        Err(OadsError::FeatureNotSupported(
+            "OADS-015/put_kv_block".into(),
+        ))
     }
 }
 
 pub trait OadsSyncProvider {
     fn ingest_blind_delta(&self, peer_id: &str, ciphertext_digest: &str) -> Result<(), OadsError> {
         let _ = (peer_id, ciphertext_digest);
-        Err(OadsError::FeatureNotSupported("OADS-019/ingest_blind_delta".into()))
+        Err(OadsError::FeatureNotSupported(
+            "OADS-019/ingest_blind_delta".into(),
+        ))
     }
 }

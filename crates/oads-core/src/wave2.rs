@@ -49,7 +49,10 @@ impl LiveBindingSpec {
             ("name", JsonValue::Str(self.name.clone())),
             ("query_sql", JsonValue::Str(self.query_sql.clone())),
             ("rls_scoped", JsonValue::Bool(self.rls_scoped)),
-            ("target_channel", JsonValue::Str(self.target_channel.clone())),
+            (
+                "target_channel",
+                JsonValue::Str(self.target_channel.clone()),
+            ),
         ])
         .to_canonical_json()
     }
@@ -209,9 +212,7 @@ pub struct SchemaContract {
 impl SchemaContract {
     pub fn validate_columns(&self, present_columns: &[String]) -> Result<(), OadsError> {
         for req in &self.required_columns {
-            let exists = present_columns
-                .iter()
-                .any(|c| c.eq_ignore_ascii_case(req));
+            let exists = present_columns.iter().any(|c| c.eq_ignore_ascii_case(req));
             let bridged = self
                 .lenses
                 .iter()
@@ -248,10 +249,16 @@ impl DataLease {
         presented_key_hash: Option<&str>,
     ) -> Result<(), OadsError> {
         if self.revoked {
-            return Err(OadsError::LeaseDenied(format!("lease '{}' is revoked", self.lease_id)));
+            return Err(OadsError::LeaseDenied(format!(
+                "lease '{}' is revoked",
+                self.lease_id
+            )));
         }
         if now_unix_secs > self.expires_at_unix_secs {
-            return Err(OadsError::LeaseDenied(format!("lease '{}' has expired", self.lease_id)));
+            return Err(OadsError::LeaseDenied(format!(
+                "lease '{}' has expired",
+                self.lease_id
+            )));
         }
         if let Some(expected) = self.client_key_hash.as_deref() {
             if presented_key_hash != Some(expected) {
@@ -288,7 +295,8 @@ mod tests {
     #[test]
     fn validates_wasm_header_and_rejects_bad_magic() {
         let valid = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
-        let digest = validate_wasm_module(&valid, &WasmSandboxLimits::default()).expect("valid wasm");
+        let digest =
+            validate_wasm_module(&valid, &WasmSandboxLimits::default()).expect("valid wasm");
         assert!(digest.starts_with("sha256:"));
         let err = validate_wasm_module(b"not-wasm", &WasmSandboxLimits::default()).unwrap_err();
         assert_eq!(err.sqlstate(), "AW001");
@@ -317,13 +325,21 @@ mod tests {
             client_key_hash: Some("sha256:abc".into()),
             revoked: false,
         };
-        assert!(lease.check_access("orders", 50, 150, Some("sha256:abc")).is_ok());
+        assert!(lease
+            .check_access("orders", 50, 150, Some("sha256:abc"))
+            .is_ok());
         assert_eq!(
-            lease.check_access("orders", 50, 150, Some("sha256:wrong")).unwrap_err().sqlstate(),
+            lease
+                .check_access("orders", 50, 150, Some("sha256:wrong"))
+                .unwrap_err()
+                .sqlstate(),
             "DL001"
         );
         assert_eq!(
-            lease.check_access("orders", 50, 201, Some("sha256:abc")).unwrap_err().sqlstate(),
+            lease
+                .check_access("orders", 50, 201, Some("sha256:abc"))
+                .unwrap_err()
+                .sqlstate(),
             "DL001"
         );
     }

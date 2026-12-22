@@ -53,8 +53,16 @@ mod tests {
             engine_tier: "nano".into(),
             branch_per_test: true,
             bindings: vec![
-                ProtocolBinding { protocol: "postgres".into(), port: 5432, fidelity: FidelityLevel::FullNative },
-                ProtocolBinding { protocol: "oracle".into(), port: 1521, fidelity: FidelityLevel::RefusedFailClosed },
+                ProtocolBinding {
+                    protocol: "postgres".into(),
+                    port: 5432,
+                    fidelity: FidelityLevel::FullNative,
+                },
+                ProtocolBinding {
+                    protocol: "oracle".into(),
+                    port: 1521,
+                    fidelity: FidelityLevel::RefusedFailClosed,
+                },
             ],
         };
         let err = stack.validate_fail_closed().unwrap_err();

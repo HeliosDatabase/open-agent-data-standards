@@ -101,8 +101,14 @@ mod tests {
 
     #[test]
     fn canonical_json_sorts_keys_deterministically() {
-        let a = JsonValue::object(vec![("z", JsonValue::Int(1)), ("a", JsonValue::Str("ok".into()))]);
-        let b = JsonValue::object(vec![("a", JsonValue::Str("ok".into())), ("z", JsonValue::Int(1))]);
+        let a = JsonValue::object(vec![
+            ("z", JsonValue::Int(1)),
+            ("a", JsonValue::Str("ok".into())),
+        ]);
+        let b = JsonValue::object(vec![
+            ("a", JsonValue::Str("ok".into())),
+            ("z", JsonValue::Int(1)),
+        ]);
         assert_eq!(a.to_canonical_json(), "{\"a\":\"ok\",\"z\":1}");
         assert_eq!(a.to_canonical_json(), b.to_canonical_json());
     }

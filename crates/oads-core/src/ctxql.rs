@@ -111,11 +111,56 @@ mod tests {
     #[test]
     fn enforces_kv_prefix_stability_and_token_budget() {
         let chunks = vec![
-            ContextChunk { id: "r1".into(), table: "kb".into(), pk: "10".into(), scn: 5, tier: ContextTier::Ranked, tokens: 60, utility_score: 0.9, content: "low density".into() },
-            ContextChunk { id: "p2".into(), table: "policies".into(), pk: "2".into(), scn: 1, tier: ContextTier::Pinned, tokens: 30, utility_score: 1.0, content: "rule B".into() },
-            ContextChunk { id: "p1".into(), table: "policies".into(), pk: "1".into(), scn: 1, tier: ContextTier::Pinned, tokens: 20, utility_score: 1.0, content: "rule A".into() },
-            ContextChunk { id: "r2".into(), table: "kb".into(), pk: "11".into(), scn: 5, tier: ContextTier::Ranked, tokens: 25, utility_score: 0.95, content: "high density".into() },
-            ContextChunk { id: "e1".into(), table: "orders".into(), pk: "99".into(), scn: 8, tier: ContextTier::Exact, tokens: 20, utility_score: 1.0, content: "order 99".into() },
+            ContextChunk {
+                id: "r1".into(),
+                table: "kb".into(),
+                pk: "10".into(),
+                scn: 5,
+                tier: ContextTier::Ranked,
+                tokens: 60,
+                utility_score: 0.9,
+                content: "low density".into(),
+            },
+            ContextChunk {
+                id: "p2".into(),
+                table: "policies".into(),
+                pk: "2".into(),
+                scn: 1,
+                tier: ContextTier::Pinned,
+                tokens: 30,
+                utility_score: 1.0,
+                content: "rule B".into(),
+            },
+            ContextChunk {
+                id: "p1".into(),
+                table: "policies".into(),
+                pk: "1".into(),
+                scn: 1,
+                tier: ContextTier::Pinned,
+                tokens: 20,
+                utility_score: 1.0,
+                content: "rule A".into(),
+            },
+            ContextChunk {
+                id: "r2".into(),
+                table: "kb".into(),
+                pk: "11".into(),
+                scn: 5,
+                tier: ContextTier::Ranked,
+                tokens: 25,
+                utility_score: 0.95,
+                content: "high density".into(),
+            },
+            ContextChunk {
+                id: "e1".into(),
+                table: "orders".into(),
+                pk: "99".into(),
+                scn: 8,
+                tier: ContextTier::Exact,
+                tokens: 20,
+                utility_score: 1.0,
+                content: "order 99".into(),
+            },
         ];
 
         let compiled = compile_knapsack_context(chunks, 100).expect("fits budget");

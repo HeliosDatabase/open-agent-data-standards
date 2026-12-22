@@ -38,10 +38,8 @@ fn run_self_test() -> Result<usize, String> {
     }
     passed += 1;
 
-    parse_spectx_sql(
-        "BEGIN PROPOSAL 'tck-1' TTL '10m' GUARD (SELECT COUNT(*) FROM ledger) >= 0;",
-    )
-    .map_err(|e| e.to_string())?;
+    parse_spectx_sql("BEGIN PROPOSAL 'tck-1' TTL '10m' GUARD (SELECT COUNT(*) FROM ledger) >= 0;")
+        .map_err(|e| e.to_string())?;
     parse_spectx_sql(
         "RACE 8 PROPOSALS FOR 'opt' SCORE BY (SELECT score FROM evals) PROMOTE TOP 1 WITH REBASE;",
     )
@@ -115,11 +113,36 @@ fn run_self_test() -> Result<usize, String> {
         version: OADS_SPEC_VERSION.into(),
         engine_profile: "1-container-nano".into(),
         layers: vec![
-            OcbLayer { plane: CognitivePlane::WorkingSql, digest: oci_digest(b"1"), size_bytes: 1, encrypted_zke: false },
-            OcbLayer { plane: CognitivePlane::SemanticVectors, digest: oci_digest(b"2"), size_bytes: 1, encrypted_zke: false },
-            OcbLayer { plane: CognitivePlane::CausalGraph, digest: oci_digest(b"3"), size_bytes: 1, encrypted_zke: false },
-            OcbLayer { plane: CognitivePlane::ProceduralSkills, digest: oci_digest(b"4"), size_bytes: 1, encrypted_zke: false },
-            OcbLayer { plane: CognitivePlane::MerkleLedger, digest: oci_digest(b"5"), size_bytes: 1, encrypted_zke: false },
+            OcbLayer {
+                plane: CognitivePlane::WorkingSql,
+                digest: oci_digest(b"1"),
+                size_bytes: 1,
+                encrypted_zke: false,
+            },
+            OcbLayer {
+                plane: CognitivePlane::SemanticVectors,
+                digest: oci_digest(b"2"),
+                size_bytes: 1,
+                encrypted_zke: false,
+            },
+            OcbLayer {
+                plane: CognitivePlane::CausalGraph,
+                digest: oci_digest(b"3"),
+                size_bytes: 1,
+                encrypted_zke: false,
+            },
+            OcbLayer {
+                plane: CognitivePlane::ProceduralSkills,
+                digest: oci_digest(b"4"),
+                size_bytes: 1,
+                encrypted_zke: false,
+            },
+            OcbLayer {
+                plane: CognitivePlane::MerkleLedger,
+                digest: oci_digest(b"5"),
+                size_bytes: 1,
+                encrypted_zke: false,
+            },
         ],
     };
     if !ocb.has_all_five_planes() {
@@ -146,7 +169,10 @@ fn run_self_test() -> Result<usize, String> {
         column: "email".into(),
         kind: MaskKind::Synthetic,
     };
-    if !mask.apply_text("tck@example.com").ends_with("@example.invalid") {
+    if !mask
+        .apply_text("tck@example.com")
+        .ends_with("@example.invalid")
+    {
         return Err("OADS-009 synthetic mask failed".into());
     }
     let wasm = [0x00, 0x61, 0x73, 0x6d, 0x01, 0x00, 0x00, 0x00];
@@ -158,7 +184,9 @@ fn run_self_test() -> Result<usize, String> {
         required_columns: vec!["id".into()],
         lenses: vec![],
     };
-    contract.validate_columns(&["id".into()]).map_err(|e| e.to_string())?;
+    contract
+        .validate_columns(&["id".into()])
+        .map_err(|e| e.to_string())?;
     let lease = DataLease {
         lease_id: "tck".into(),
         principal: "agent".into(),
@@ -168,7 +196,9 @@ fn run_self_test() -> Result<usize, String> {
         client_key_hash: None,
         revoked: false,
     };
-    lease.check_access("orders", 5, 1, None).map_err(|e| e.to_string())?;
+    lease
+        .check_access("orders", 5, 1, None)
+        .map_err(|e| e.to_string())?;
     passed += 1;
 
     // Wave 3 offline conformance checks
@@ -224,15 +254,12 @@ fn http_request(
     api_key: Option<&str>,
 ) -> Result<(u16, String), String> {
     let (addr, host) = parse_http_host_port(base_url)?;
-    let mut stream = TcpStream::connect(&addr)
-        .map_err(|e| format!("connect {addr}: {e}"))?;
+    let mut stream = TcpStream::connect(&addr).map_err(|e| format!("connect {addr}: {e}"))?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
 
     let payload = body.unwrap_or("");
-    let mut req = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n"
-    );
+    let mut req = format!("{method} {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n");
     if body.is_some() {
         req.push_str("Content-Type: application/json\r\n");
         req.push_str(&format!("Content-Length: {}\r\n", payload.len()));
@@ -265,8 +292,8 @@ fn http_request(
 }
 
 fn pg_simple_query(pg_addr: &str, user: &str, sql: &str) -> Result<String, String> {
-    let mut stream = TcpStream::connect(pg_addr)
-        .map_err(|e| format!("pg connect {pg_addr}: {e}"))?;
+    let mut stream =
+        TcpStream::connect(pg_addr).map_err(|e| format!("pg connect {pg_addr}: {e}"))?;
     let _ = stream.set_read_timeout(Some(Duration::from_secs(5)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(5)));
 
@@ -305,7 +332,9 @@ fn drain_until_ready(stream: &mut TcpStream) -> Result<String, String> {
     let mut collected = String::new();
     let mut hdr = [0u8; 5];
     for _ in 0..64 {
-        stream.read_exact(&mut hdr).map_err(|e| format!("pg read header: {e}"))?;
+        stream
+            .read_exact(&mut hdr)
+            .map_err(|e| format!("pg read header: {e}"))?;
         let tag = hdr[0];
         let len = u32::from_be_bytes([hdr[1], hdr[2], hdr[3], hdr[4]]) as usize;
         if !(4..=16 * 1024 * 1024).contains(&len) {
@@ -313,7 +342,9 @@ fn drain_until_ready(stream: &mut TcpStream) -> Result<String, String> {
         }
         let mut payload = vec![0u8; len - 4];
         if !payload.is_empty() {
-            stream.read_exact(&mut payload).map_err(|e| format!("pg read payload: {e}"))?;
+            stream
+                .read_exact(&mut payload)
+                .map_err(|e| format!("pg read payload: {e}"))?;
         }
         if tag == b'E' || tag == b'C' || tag == b'D' {
             collected.push(tag as char);
@@ -368,12 +399,21 @@ fn run_live_suite(
 ) -> Vec<CheckResult> {
     let mut results = Vec::new();
     let check = |id: &str, ok: bool, detail: String, out: &mut Vec<CheckResult>| {
-        out.push(CheckResult { id: id.to_string(), passed: ok, detail });
+        out.push(CheckResult {
+            id: id.to_string(),
+            passed: ok,
+            detail,
+        });
     };
 
     // Catalog check
     if let Ok((st, body)) = http_request(http_url, "GET", "/v1/oads/standards", None, api_key) {
-        check("CATALOG", st == 200 && body.contains("OADS-020"), format!("status={st}"), &mut results);
+        check(
+            "CATALOG",
+            st == 200 && body.contains("OADS-020"),
+            format!("status={st}"),
+            &mut results,
+        );
     }
 
     if suite.contains("OADS-001") {
@@ -388,11 +428,23 @@ fn run_live_suite(
             if s1 != 200 && s1 != 201 {
                 return Err(format!("create status={s1}"));
             }
-            let (s2, b2) = http_request(http_url, "POST", "/v1/proposals/tck_prop_1/prove", Some("{}"), api_key)?;
+            let (s2, b2) = http_request(
+                http_url,
+                "POST",
+                "/v1/proposals/tck_prop_1/prove",
+                Some("{}"),
+                api_key,
+            )?;
             if s2 != 200 || !b2.contains("sha256:") {
                 return Err(format!("prove status={s2} body={b2}"));
             }
-            let (s3, _) = http_request(http_url, "POST", "/v1/proposals/tck_prop_1/revert", Some("{}"), api_key)?;
+            let (s3, _) = http_request(
+                http_url,
+                "POST",
+                "/v1/proposals/tck_prop_1/revert",
+                Some("{}"),
+                api_key,
+            )?;
             if s3 != 200 {
                 return Err(format!("revert status={s3}"));
             }
@@ -423,7 +475,13 @@ fn run_live_suite(
             if s2 != 200 || !b2.contains("tck_ep_0") {
                 return Err(format!("fork status={s2} body={b2}"));
             }
-            let (s3, _) = http_request(http_url, "POST", "/v1/gym/destroy", Some(r#"{"prefix":"tck_ep"}"#), api_key)?;
+            let (s3, _) = http_request(
+                http_url,
+                "POST",
+                "/v1/gym/destroy",
+                Some(r#"{"prefix":"tck_ep"}"#),
+                api_key,
+            )?;
             if s3 != 200 {
                 return Err(format!("destroy status={s3}"));
             }
@@ -483,11 +541,23 @@ fn run_live_suite(
             if s1 != 200 || !b1.contains("sha256:") {
                 return Err(format!("export status={s1} body={b1}"));
             }
-            let (s2, _) = http_request(http_url, "POST", "/v1/mind/hibernate", Some(r#"{"name":"tck_mind"}"#), api_key)?;
+            let (s2, _) = http_request(
+                http_url,
+                "POST",
+                "/v1/mind/hibernate",
+                Some(r#"{"name":"tck_mind"}"#),
+                api_key,
+            )?;
             if s2 != 200 {
                 return Err(format!("hibernate status={s2}"));
             }
-            let (s3, _) = http_request(http_url, "POST", "/v1/mind/wake", Some(r#"{"name":"tck_mind"}"#), api_key)?;
+            let (s3, _) = http_request(
+                http_url,
+                "POST",
+                "/v1/mind/wake",
+                Some(r#"{"name":"tck_mind"}"#),
+                api_key,
+            )?;
             if s3 != 200 {
                 return Err(format!("wake status={s3}"));
             }
@@ -501,7 +571,9 @@ fn run_live_suite(
             http_url,
             "POST",
             "/v1/polyspec/validate",
-            Some(r#"{"name":"tck","engine_tier":"lite","bindings":[{"protocol":"unknown_proto","port":9999}]}"#),
+            Some(
+                r#"{"name":"tck","engine_tier":"lite","bindings":[{"protocol":"unknown_proto","port":9999}]}"#,
+            ),
             api_key,
         );
         let pass = matches!(&ok, Ok((501, b)) if b.contains("PS001"));
@@ -509,20 +581,107 @@ fn run_live_suite(
     }
 
     for (id, path, payload, expect_status, expect_substr) in [
-        ("OADS-007", "/v1/toolddl/tools", r#"{"name":"tck_tool","source_object":"dual","description":"tck","read_only":true}"#, 200u16, "tck_tool"),
-        ("OADS-008", "/v1/livebind/bindings", r#"{"name":"tck_bind","query_sql":"SELECT 1","target_channel":"ch_tck"}"#, 200, "tck_bind"),
-        ("OADS-009", "/v1/ghostbranch/branches", r#"{"name":"tck_ghost","parent":"main","masks":[{"table":"users","column":"email","kind":"SYNTHETIC"}]}"#, 200, "tck_ghost"),
-        ("OADS-010", "/v1/agentwasm/functions", r#"{"name":"tck_wasm","wasm_hex":"0061736d01000000","fuel_limit":10000}"#, 200, "sha256:"),
-        ("OADS-011", "/v1/semcache/put", r#"{"role":"agent","tenant_id":"t1","query":"hello","response":"world"}"#, 200, "cached"),
-        ("OADS-012", "/v1/contractsql/contracts", r#"{"name":"tck_c","version":1,"table":"orders","required_columns":["id"]}"#, 200, "tck_c"),
-        ("OADS-013", "/v1/datalease/leases", r#"{"lease_id":"tck_l1","principal":"agent","tables":["orders"],"max_rows":50,"ttl_secs":60}"#, 200, "tck_l1"),
-        ("OADS-014", "/v1/awp/worlds", r#"{"world_id":"tck_w1","base_branch":"main","max_agents":4}"#, 200, "tck_w1"),
-        ("OADS-015", "/v1/kvsql/blocks", r#"{"namespace":"tck_ns","prefix_hash":"p1","layer_index":0,"payload_b64":"aGVsbG8="}"#, 200, "sha256:"),
-        ("OADS-016", "/v1/causaltrace/record", r#"{"trace_id":"tck_t1","branch":"main","sql":"SELECT 1"}"#, 200, "sha256:"),
-        ("OADS-017", "/v1/budgetsql/evaluate", r#"{"max_latency_ms":50,"max_rows_scanned":10,"estimated_rows":100,"allow_approximate":false}"#, 429, "BS001"),
-        ("OADS-018", "/v1/semanticsql/constraints", r#"{"name":"tck_sc","table":"docs","column":"emb","min_similarity":0.8}"#, 200, "tck_sc"),
-        ("OADS-019", "/v1/meshsync/deltas", &format!(r#"{{"peer_id":"p1","clock_seq":1,"ciphertext_digest":"{}","ciphertext_bytes":16,"key_id":"k1"}}"#, oci_digest(b"tck")), 200, "accepted"),
-        ("OADS-020", "/v1/shadowcut/cuts", r#"{"cut_id":"tck_cut","primary_branch":"main","shadow_branch":"main"}"#, 200, "tck_cut"),
+        (
+            "OADS-007",
+            "/v1/toolddl/tools",
+            r#"{"name":"tck_tool","source_object":"dual","description":"tck","read_only":true}"#,
+            200u16,
+            "tck_tool",
+        ),
+        (
+            "OADS-008",
+            "/v1/livebind/bindings",
+            r#"{"name":"tck_bind","query_sql":"SELECT 1","target_channel":"ch_tck"}"#,
+            200,
+            "tck_bind",
+        ),
+        (
+            "OADS-009",
+            "/v1/ghostbranch/branches",
+            r#"{"name":"tck_ghost","parent":"main","masks":[{"table":"users","column":"email","kind":"SYNTHETIC"}]}"#,
+            200,
+            "tck_ghost",
+        ),
+        (
+            "OADS-010",
+            "/v1/agentwasm/functions",
+            r#"{"name":"tck_wasm","wasm_hex":"0061736d01000000","fuel_limit":10000}"#,
+            200,
+            "sha256:",
+        ),
+        (
+            "OADS-011",
+            "/v1/semcache/put",
+            r#"{"role":"agent","tenant_id":"t1","query":"hello","response":"world"}"#,
+            200,
+            "cached",
+        ),
+        (
+            "OADS-012",
+            "/v1/contractsql/contracts",
+            r#"{"name":"tck_c","version":1,"table":"orders","required_columns":["id"]}"#,
+            200,
+            "tck_c",
+        ),
+        (
+            "OADS-013",
+            "/v1/datalease/leases",
+            r#"{"lease_id":"tck_l1","principal":"agent","tables":["orders"],"max_rows":50,"ttl_secs":60}"#,
+            200,
+            "tck_l1",
+        ),
+        (
+            "OADS-014",
+            "/v1/awp/worlds",
+            r#"{"world_id":"tck_w1","base_branch":"main","max_agents":4}"#,
+            200,
+            "tck_w1",
+        ),
+        (
+            "OADS-015",
+            "/v1/kvsql/blocks",
+            r#"{"namespace":"tck_ns","prefix_hash":"p1","layer_index":0,"payload_b64":"aGVsbG8="}"#,
+            200,
+            "sha256:",
+        ),
+        (
+            "OADS-016",
+            "/v1/causaltrace/record",
+            r#"{"trace_id":"tck_t1","branch":"main","sql":"SELECT 1"}"#,
+            200,
+            "sha256:",
+        ),
+        (
+            "OADS-017",
+            "/v1/budgetsql/evaluate",
+            r#"{"max_latency_ms":50,"max_rows_scanned":10,"estimated_rows":100,"allow_approximate":false}"#,
+            429,
+            "BS001",
+        ),
+        (
+            "OADS-018",
+            "/v1/semanticsql/constraints",
+            r#"{"name":"tck_sc","table":"docs","column":"emb","min_similarity":0.8}"#,
+            200,
+            "tck_sc",
+        ),
+        (
+            "OADS-019",
+            "/v1/meshsync/deltas",
+            &format!(
+                r#"{{"peer_id":"p1","clock_seq":1,"ciphertext_digest":"{}","ciphertext_bytes":16,"key_id":"k1"}}"#,
+                oci_digest(b"tck")
+            ),
+            200,
+            "accepted",
+        ),
+        (
+            "OADS-020",
+            "/v1/shadowcut/cuts",
+            r#"{"cut_id":"tck_cut","primary_branch":"main","shadow_branch":"main"}"#,
+            200,
+            "tck_cut",
+        ),
     ] {
         if suite.contains(id) {
             let res = http_request(http_url, "POST", path, Some(payload), api_key);
@@ -549,7 +708,10 @@ fn main() {
     if args.iter().any(|a| a == "--list") {
         println!("Open Agent-Data Standards (OADS v{OADS_SPEC_VERSION}) — 20 Standards:");
         for s in ALL_STANDARDS {
-            println!("  {} [Wave {}] {:14} tool={:16} repo={} ({})", s.id, s.wave, s.name, s.tool, s.repo, s.license);
+            println!(
+                "  {} [Wave {}] {:14} tool={:16} repo={} ({})",
+                s.id, s.wave, s.name, s.tool, s.repo, s.license
+            );
         }
         return;
     }
@@ -570,12 +732,7 @@ fn main() {
         if let Some(path) = json_out {
             let entries: Vec<String> = results
                 .iter()
-                .map(|r| {
-                    format!(
-                        r#"{{"id":"{}","passed":{}}}"#,
-                        r.id, r.passed
-                    )
-                })
+                .map(|r| format!(r#"{{"id":"{}","passed":{}}}"#, r.id, r.passed))
                 .collect();
             let doc = format!(
                 r#"{{"spec_version":"{OADS_SPEC_VERSION}","passed":{passed},"failed":{failed},"checks":[{}]}}"#,

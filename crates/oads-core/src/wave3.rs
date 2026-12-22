@@ -77,7 +77,10 @@ impl CausalReceipt {
             JsonValue::object(vec![
                 ("as_of_scn", JsonValue::Uint(self.as_of_scn)),
                 ("branch", JsonValue::Str(self.branch.clone())),
-                ("prev_chain_hash", JsonValue::Str(self.prev_chain_hash.clone())),
+                (
+                    "prev_chain_hash",
+                    JsonValue::Str(self.prev_chain_hash.clone()),
+                ),
                 ("row_count", JsonValue::Uint(self.row_count)),
                 (
                     "statement_fingerprint",
@@ -204,7 +207,10 @@ mod tests {
             allow_approximate: false,
             max_error_pct: 0.0,
         };
-        assert_eq!(strict.check_scan_rows(2000).unwrap_err().sqlstate(), "BS001");
+        assert_eq!(
+            strict.check_scan_rows(2000).unwrap_err().sqlstate(),
+            "BS001"
+        );
 
         let approx = QueryBudget {
             allow_approximate: true,

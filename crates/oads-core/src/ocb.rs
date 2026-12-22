@@ -73,7 +73,10 @@ impl OcbManifest {
             .collect();
 
         JsonValue::object(vec![
-            ("configMediaType", JsonValue::Str(OCB_CONFIG_MEDIA_TYPE.into())),
+            (
+                "configMediaType",
+                JsonValue::Str(OCB_CONFIG_MEDIA_TYPE.into()),
+            ),
             ("engineProfile", JsonValue::Str(self.engine_profile.clone())),
             ("layers", JsonValue::Array(layers_json)),
             ("mediaType", JsonValue::Str(OCI_MANIFEST_MEDIA_TYPE.into())),
@@ -101,11 +104,36 @@ mod tests {
             version: "0.1.0".into(),
             engine_profile: "1-container-nano".into(),
             layers: vec![
-                OcbLayer { plane: CognitivePlane::WorkingSql, digest: oci_digest(b"sql"), size_bytes: 3, encrypted_zke: false },
-                OcbLayer { plane: CognitivePlane::SemanticVectors, digest: oci_digest(b"vec"), size_bytes: 3, encrypted_zke: false },
-                OcbLayer { plane: CognitivePlane::CausalGraph, digest: oci_digest(b"grp"), size_bytes: 3, encrypted_zke: false },
-                OcbLayer { plane: CognitivePlane::ProceduralSkills, digest: oci_digest(b"skl"), size_bytes: 3, encrypted_zke: false },
-                OcbLayer { plane: CognitivePlane::MerkleLedger, digest: oci_digest(b"mrk"), size_bytes: 3, encrypted_zke: false },
+                OcbLayer {
+                    plane: CognitivePlane::WorkingSql,
+                    digest: oci_digest(b"sql"),
+                    size_bytes: 3,
+                    encrypted_zke: false,
+                },
+                OcbLayer {
+                    plane: CognitivePlane::SemanticVectors,
+                    digest: oci_digest(b"vec"),
+                    size_bytes: 3,
+                    encrypted_zke: false,
+                },
+                OcbLayer {
+                    plane: CognitivePlane::CausalGraph,
+                    digest: oci_digest(b"grp"),
+                    size_bytes: 3,
+                    encrypted_zke: false,
+                },
+                OcbLayer {
+                    plane: CognitivePlane::ProceduralSkills,
+                    digest: oci_digest(b"skl"),
+                    size_bytes: 3,
+                    encrypted_zke: false,
+                },
+                OcbLayer {
+                    plane: CognitivePlane::MerkleLedger,
+                    digest: oci_digest(b"mrk"),
+                    size_bytes: 3,
+                    encrypted_zke: false,
+                },
             ],
         };
         assert!(m.has_all_five_planes());

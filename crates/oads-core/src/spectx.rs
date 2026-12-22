@@ -5,6 +5,56 @@ use crate::error::OadsError;
 use crate::jcs::JsonValue;
 use crate::sha256::oci_digest;
 
+/// Declarative guard rule supported by `CREATE GUARD` and proposal `GUARD` clauses.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum GuardRule {
+    SqlAssertion(String),
+    NoDdlDrop,
+    MaxRowsAffected(u64),
+    TrustGate(u16),
+}
+
+impl GuardRule {
+    /// Parse a guard expression string into a structured [`GuardRule`].
+    pub fn parse(raw: &str) -> Result<Self, OadsError> {
+        let trimmed = raw.trim();
+        let upper = trimmed.to_ascii_uppercase();
+        if upper == "NO_DDL_DROP" {
+            return Ok(Self::NoDdlDrop);
+        }
+        if let Some(rest) = upper.strip_prefix("MAX_ROWS_AFFECTED") {
+            let after = trimmed[trimmed.len() - rest.len()..].trim();
+            let num_str = after
+                .strip_prefix("<=")
+                .or_else(|| after.strip_prefix('<'))
+                .or_else(|| after.strip_prefix('='))
+                .map(str::trim)
+                .unwrap_or(after);
+            let limit = num_str.parse::<u64>().map_err(|_| {
+                OadsError::InvalidSyntax(format!("invalid MAX_ROWS_AFFECTED limit: {trimmed}"))
+            })?;
+            return Ok(Self::MaxRowsAffected(limit));
+        }
+        if let Some(rest) = upper.strip_prefix("TRUST_GATE") {
+            let after = trimmed[trimmed.len() - rest.len()..].trim();
+            let mask = if let Some(hex) = after
+                .strip_prefix("0x")
+                .or_else(|| after.strip_prefix("0X"))
+            {
+                u16::from_str_radix(hex, 16)
+            } else {
+                after.parse::<u16>()
+            }
+            .map_err(|_| OadsError::InvalidSyntax(format!("invalid TRUST_GATE mask: {trimmed}")))?;
+            return Ok(Self::TrustGate(mask));
+        }
+        if trimmed.is_empty() {
+            return Err(OadsError::InvalidSyntax("empty guard rule".into()));
+        }
+        Ok(Self::SqlAssertion(trimmed.to_string()))
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SpecTxStmt {
     BeginProposal {
@@ -29,6 +79,14 @@ pub enum SpecTxStmt {
         promote_top: u32,
         with_rebase: bool,
     },
+    CreateGuard {
+        name: String,
+        rule: GuardRule,
+    },
+    DropGuard {
+        name: String,
+    },
+    ShowProposals,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -72,7 +130,10 @@ impl DataPrManifest {
 
         JsonValue::object(vec![
             ("actor_role", JsonValue::Str(self.actor_role.clone())),
-            ("all_guards_passed", JsonValue::Bool(self.all_guards_passed())),
+            (
+                "all_guards_passed",
+                JsonValue::Bool(self.all_guards_passed()),
+            ),
             ("base_branch", JsonValue::Str(self.base_branch.clone())),
             ("base_scn", JsonValue::Uint(self.base_scn)),
             ("guards", JsonValue::Array(guards_json)),
@@ -131,7 +192,11 @@ pub fn parse_spectx_sql(input: &str) -> Result<SpecTxStmt, OadsError> {
             }
         }
 
-        return Ok(SpecTxStmt::BeginProposal { name, ttl_secs, guards });
+        return Ok(SpecTxStmt::BeginProposal {
+            name,
+            ttl_secs,
+            guards,
+        });
     }
 
     if upper.starts_with("PROVE PROPOSAL ") {
@@ -149,6 +214,30 @@ pub fn parse_spectx_sql(input: &str) -> Result<SpecTxStmt, OadsError> {
     if upper.starts_with("REVERT PROPOSAL ") {
         let (name, _) = take_quoted_or_ident(trimmed["REVERT PROPOSAL ".len()..].trim())?;
         return Ok(SpecTxStmt::RevertProposal { name });
+    }
+
+    if upper.starts_with("CREATE GUARD ") {
+        let rest = trimmed["CREATE GUARD ".len()..].trim();
+        let (name, after_name) = take_quoted_or_ident(rest)?;
+        let after_name = after_name.trim();
+        let after_upper = after_name.to_ascii_uppercase();
+        if !after_upper.starts_with("AS ") {
+            return Err(OadsError::InvalidSyntax(
+                "expected AS <rule> in CREATE GUARD".into(),
+            ));
+        }
+        let rule_str = after_name[3..].trim();
+        let rule = GuardRule::parse(rule_str)?;
+        return Ok(SpecTxStmt::CreateGuard { name, rule });
+    }
+
+    if upper.starts_with("DROP GUARD ") {
+        let (name, _) = take_quoted_or_ident(trimmed["DROP GUARD ".len()..].trim())?;
+        return Ok(SpecTxStmt::DropGuard { name });
+    }
+
+    if upper == "SHOW PROPOSALS" {
+        return Ok(SpecTxStmt::ShowProposals);
     }
 
     if upper.starts_with("RACE ") {
@@ -195,7 +284,9 @@ pub fn parse_spectx_sql(input: &str) -> Result<SpecTxStmt, OadsError> {
         });
     }
 
-    Err(OadsError::InvalidSyntax(format!("unrecognized SpecTX statement: {trimmed}")))
+    Err(OadsError::InvalidSyntax(format!(
+        "unrecognized SpecTX statement: {trimmed}"
+    )))
 }
 
 fn take_quoted_or_ident(s: &str) -> Result<(String, &str), OadsError> {
@@ -214,7 +305,9 @@ fn take_quoted_or_ident(s: &str) -> Result<(String, &str), OadsError> {
 
 fn parse_duration_secs(s: &str) -> Result<u64, OadsError> {
     if let Some(v) = s.strip_suffix('s') {
-        return v.parse::<u64>().map_err(|_| OadsError::InvalidSyntax(format!("bad TTL: {s}")));
+        return v
+            .parse::<u64>()
+            .map_err(|_| OadsError::InvalidSyntax(format!("bad TTL: {s}")));
     }
     if let Some(v) = s.strip_suffix('m') {
         return v
@@ -228,7 +321,8 @@ fn parse_duration_secs(s: &str) -> Result<u64, OadsError> {
             .map(|h| h * 3600)
             .map_err(|_| OadsError::InvalidSyntax(format!("bad TTL: {s}")));
     }
-    s.parse::<u64>().map_err(|_| OadsError::InvalidSyntax(format!("bad TTL: {s}")))
+    s.parse::<u64>()
+        .map_err(|_| OadsError::InvalidSyntax(format!("bad TTL: {s}")))
 }
 
 fn find_keyword_ci(haystack: &str, needle_upper: &str) -> Option<usize> {
@@ -293,5 +387,40 @@ mod tests {
         assert!(m.all_guards_passed());
         assert!(m.digest().starts_with("sha256:"));
         assert_eq!(m.digest().len(), 71);
+    }
+
+    #[test]
+    fn parses_create_drop_guard_and_show_proposals() {
+        assert_eq!(
+            parse_spectx_sql("CREATE GUARD 'no_drop' AS NO_DDL_DROP;").unwrap(),
+            SpecTxStmt::CreateGuard {
+                name: "no_drop".into(),
+                rule: GuardRule::NoDdlDrop,
+            }
+        );
+        assert_eq!(
+            parse_spectx_sql("CREATE GUARD max_rows AS MAX_ROWS_AFFECTED <= 100;").unwrap(),
+            SpecTxStmt::CreateGuard {
+                name: "max_rows".into(),
+                rule: GuardRule::MaxRowsAffected(100),
+            }
+        );
+        assert_eq!(
+            parse_spectx_sql("CREATE GUARD gate AS TRUST_GATE 0x0048;").unwrap(),
+            SpecTxStmt::CreateGuard {
+                name: "gate".into(),
+                rule: GuardRule::TrustGate(0x0048),
+            }
+        );
+        assert_eq!(
+            parse_spectx_sql("DROP GUARD 'no_drop';").unwrap(),
+            SpecTxStmt::DropGuard {
+                name: "no_drop".into(),
+            }
+        );
+        assert_eq!(
+            parse_spectx_sql("SHOW PROPOSALS;").unwrap(),
+            SpecTxStmt::ShowProposals
+        );
     }
 }

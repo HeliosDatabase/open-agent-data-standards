@@ -1,0 +1,12 @@
+[package]
+name = "oads-tck"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+description = "Black-box conformance test runner (TCK) for Open Agent-Data Standards (OADS-001..020)."
+
+[dependencies]
+oads-core = { path = "../oads-core" }

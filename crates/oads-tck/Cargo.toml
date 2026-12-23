@@ -6,7 +6,20 @@ rust-version.workspace = true
 license.workspace = true
 authors.workspace = true
 repository.workspace = true
+homepage.workspace = true
+keywords = ["ai-agents", "database", "standards", "conformance", "testing"]
+categories = ["command-line-utilities", "database", "development-tools::testing"]
+readme = "README.md"
 description = "Black-box conformance test runner (TCK) for Open Agent-Data Standards (OADS-001..020)."
 
+[package.metadata.docs.rs]
+all-features = true
+
+[features]
+default = []
+tls = ["dep:rustls", "dep:webpki-roots"]
+
 [dependencies]
-oads-core = { version = "0.1.0", path = "../oads-core" }
+oads-core = { version = "0.2.0", path = "../oads-core" }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"], optional = true }
+webpki-roots = { version = "0.26", optional = true }

@@ -1,5 +1,7 @@
-# Open Agent-Data Standards (`OADS` v0.1)
+# Open Agent-Data Standards (`OADS` v0.1 Spec / `0.2.0` Crates)
 
+[![Crates.io oads-core](https://img.shields.io/crates/v/oads-core.svg?label=oads-core)](https://crates.io/crates/oads-core)
+[![Crates.io oads-tck](https://img.shields.io/crates/v/oads-tck.svg?label=oads-tck)](https://crates.io/crates/oads-tck)
 [![License: Apache-2.0](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 [![Specs: CC-BY-4.0](https://img.shields.io/badge/Specs-CC--BY--4.0-green.svg)](rfcs/)
 [![Zenodo DOI](https://img.shields.io/badge/Zenodo-Omnibus_DOI_Pending-orange.svg)](https://zenodo.org)
@@ -8,8 +10,18 @@
 
 - **Organization:** `github.com/HeliosDatabase/open-agent-data-standards`
 - **Reference Engine:** *Powered by HeliosDB* (`HeliosDB-Nano` Apache-2.0, `HeliosDB-Proxy` Apache-2.0, `HeliosDB-Lite` Commercial, `HeliosDB-Full` Commercial)
-- **Zero-Storage Core Crate:** `crates/oads-core` (`#![forbid(unsafe_code)]`, zero external runtime dependencies in v0.1)
-- **Black-Box Wire Conformance Runner:** `crates/oads-tck`
+- **Zero-Storage Core Crate:** [`oads-core`](crates/oads-core/README.md) (`#![forbid(unsafe_code)]`, zero external dependencies by default, optional `serde`, MSRV `1.85`)
+- **Black-Box Wire Conformance Runner:** [`oads-tck`](crates/oads-tck/README.md) (`#![forbid(unsafe_code)]`, zero external dependencies by default, optional `tls` via `rustls`, pure-Rust SCRAM-SHA-256)
+
+## Installation
+
+```bash
+# Add core library to Cargo.toml
+cargo add oads-core            # or with serde: cargo add oads-core --features serde
+
+# Install the black-box conformance runner CLI
+cargo install oads-tck         # or with HTTPS/TLS: cargo install oads-tck --features tls
+```
 
 ## Workspace Layout
 
@@ -21,8 +33,8 @@ open-agent-data-standards/
 ├── DCO.txt                       # Developer Certificate of Origin v1.1
 ├── TRADEMARKS.md                 # Strict Schedule A (neutral specs) vs. Schedule B (HeliosDB marks)
 ├── crates/
-│   ├── oads-core/                # Shared AST, canonical JSON (RFC 8785), SHA-256, traits, SQLSTATEs
-│   └── oads-tck/                 # Black-box conformance harness (`oads-tck`)
+│   ├── oads-core/                # Shared AST, RFC 8785 JCS, SHA-256/HMAC, traits, SQLSTATEs
+│   └── oads-tck/                 # Black-box HTTP/TLS + PG wire (SCRAM) conformance harness
 ├── rfcs/                         # All 20 standalone v0.1 Open Standard RFCs (`01`..`20`)
 ├── ietf-drafts/                  # 5 compilation-ready kramdown-rfc IETF Internet-Drafts (`-00`)
 └── oci-registration/             # RFC 6838 IANA media-type registration & OCI v1.1 artifact spec
@@ -37,16 +49,29 @@ open-agent-data-standards/
 ## Quick Verification
 
 ```bash
-cargo test --workspace
-cargo clippy --workspace --all-targets -- -D warnings
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --all-features -- -D warnings
+cargo test --workspace --all-features
 cargo run -p oads-tck -- --self-test
 ```
 
-## Flagship Repositories Under `github.com/HeliosDatabase`
+## Live Public Repositories (`github.com/HeliosDatabase`)
 
-- `HeliosDatabase/spectx` (`OADS-001`, Apache-2.0) — `SpecTX` / `DataPR` (`PROPOSE`, `GUARD`, `PROVE`, `RACE`, `PROMOTE`)
-- `HeliosDatabase/branchgym` (`OADS-002`, MIT) — `0.45 ms` live-DB RL / GRPO Gymnasium standard
-- `HeliosDatabase/trusttags` (`OADS-003`, Apache-2.0) — Storage-kernel cell taint propagation & `X-Trust-Envelope`
-- `HeliosDatabase/ctxql` (`OADS-004`, Apache-2.0) — Declarative token-knapsack & `KV_PREFIX_STABLE` context compiler
-- `HeliosDatabase/ocb-mind` (`OADS-005`, MIT) — OCI `.mind` living AI brain container (`1 Container = 1 Engine`)
-- `HeliosDatabase/polyspec` (`OADS-006`, Apache-2.0) — `dbstack.yaml` compose-to-single-binary multi-DB twin
+| Repository | Standards / Role |
+|---|---|
+| [`open-agent-data-standards`](https://github.com/HeliosDatabase/open-agent-data-standards) | All 20 RFCs (`01`–`20`), `oads-core`, and `oads-tck` |
+| [`spectx`](https://github.com/HeliosDatabase/spectx) | `OADS-001` SpecTX / DataPR (`spectx-proxy`) |
+| [`trusttags`](https://github.com/HeliosDatabase/trusttags) | `OADS-003` TrustTags (`trusttags-proxy`, `X-Trust-Envelope`) |
+| [`agent-data-tools`](https://github.com/HeliosDatabase/agent-data-tools) | 7 shipped binaries: `ghostbranch` (`OADS-009`), `semcache-proxy` (`OADS-011`), `contractsql` (`OADS-012`), `datalease` (`OADS-013`), `causaltrace` (`OADS-016`), `budgetsql-proxy` (`OADS-017`), `shadowcut` (`OADS-020`) |
+| [`HeliosDB-Proxy`](https://github.com/HeliosDatabase/HeliosDB-Proxy) | Reference PostgreSQL proxy with `oads` HTTP/wire seams |
+| [`HeliosDB-Nano`](https://github.com/HeliosDatabase/HeliosDB-Nano) | Embedded/server Apache-2.0 reference storage engine |
+
+## Spec-Only / Planned Standalone Implementations
+
+The following standards are specified in `rfcs/` and modeled in `oads-core` / `oads-tck` (`status = StandardStatus::SpecOnly` in `ALL_STANDARDS`), and do **not** yet have separate standalone public repositories:
+
+- `OADS-002` BranchGym (`rfcs/02-*`)
+- `OADS-004` CtxQL (`rfcs/04-*`)
+- `OADS-005` OCB `.mind` (`rfcs/05-*`)
+- `OADS-006` PolySpec (`rfcs/06-*`)
+- `OADS-007` ToolDDL, `OADS-008` LiveBind, `OADS-010` AgentWASM, `OADS-014` AWP, `OADS-015` KVSQL, `OADS-018` SemanticSQL, `OADS-019` MeshSync

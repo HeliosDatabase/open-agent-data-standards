@@ -6,6 +6,7 @@ use crate::sha256::{hmac_sha256_hex, verify_hmac_sha256_hex};
 
 /// Compact 16-bit trust & taint bitmask propagated across SQL joins, views, and RAG reads.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TrustBitmask(pub u16);
 
 impl TrustBitmask {
@@ -51,10 +52,12 @@ impl TrustBitmask {
         Self(self.0 | other.0)
     }
 
+    /// Return `true` iff every bit in `flag` is set in `self`.
     pub const fn contains(self, flag: Self) -> bool {
         (self.0 & flag.0) == flag.0
     }
 
+    /// Return `true` iff `self` and `mask` share at least one bit.
     pub const fn intersects(self, mask: Self) -> bool {
         (self.0 & mask.0) != 0
     }
@@ -108,27 +111,35 @@ impl TrustBitmask {
     }
 
     /// Parse an `X-Trust-Envelope` header value (`mask=0x...;tags=...`) into a [`TrustBitmask`].
+    ///
+    /// If both `mask=` and `tags=` are present, they must encode the exact same bitmask.
     pub fn parse_envelope_header(header: &str) -> Result<Self, OadsError> {
-        let mut mask = Self::CLEAN;
-        let mut saw_field = false;
+        let mut mask_field: Option<Self> = None;
+        let mut tags_field: Option<Self> = None;
         for part in header.split(';') {
             let part = part.trim();
             if let Some(val) = part.strip_prefix("mask=") {
-                mask = mask.join(Self::parse_mask_list(val)?);
-                saw_field = true;
+                mask_field = Some(Self::parse_mask_list(val)?);
             } else if let Some(val) = part.strip_prefix("tags=") {
-                if !val.trim().is_empty() {
-                    mask = mask.join(Self::parse_mask_list(val)?);
-                }
-                saw_field = true;
+                let parsed = if val.trim().is_empty() {
+                    Self::CLEAN
+                } else {
+                    Self::parse_mask_list(val)?
+                };
+                tags_field = Some(parsed);
             }
         }
-        if !saw_field {
-            return Err(OadsError::InvalidSyntax(format!(
+        match (mask_field, tags_field) {
+            (Some(m), Some(t)) if m != t => Err(OadsError::InvalidSyntax(format!(
+                "X-Trust-Envelope mask (0x{:04x}) does not match tags (0x{:04x})",
+                m.0, t.0
+            ))),
+            (Some(m), _) => Ok(m),
+            (None, Some(t)) => Ok(t),
+            (None, None) => Err(OadsError::InvalidSyntax(format!(
                 "invalid X-Trust-Envelope header: {header}"
-            )));
+            ))),
         }
-        Ok(mask)
     }
 
     /// Encode standardized `X-Trust-Envelope` header value.
@@ -144,37 +155,83 @@ impl TrustBitmask {
 }
 
 /// Enforcement action taken when a [`TaintPolicy`] triggers.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TaintAction {
+    /// Reject the write immediately (`TT001` / HTTP `403`).
     Block,
-    DowngradeToProposal { proposal_prefix: String },
-    Redact { replacement: String },
+    /// Redirect the write into a speculative `SpecTX` proposal.
+    DowngradeToProposal {
+        /// Prefix for the created proposal branch.
+        proposal_prefix: String,
+    },
+    /// Replace sensitive content with `replacement`.
+    Redact {
+        /// Redaction placeholder string.
+        replacement: String,
+    },
+    /// Allow the operation while emitting an audit event.
     AuditOnly,
 }
 
 /// Result of evaluating a [`TaintPolicy`] with an explicit [`TaintAction`].
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum TaintDecision {
+    /// Operation permitted.
     Allowed,
+    /// Operation blocked with a canonical `TT001` error.
     Blocked(OadsError),
+    /// Operation downgraded to a speculative proposal.
     Downgraded {
+        /// Policy that triggered.
         policy: String,
+        /// Proposal branch prefix.
         proposal_prefix: String,
+        /// Diagnostic detail.
         detail: String,
     },
+    /// Output redacted by policy.
     Redacted {
+        /// Policy that triggered.
         policy: String,
+        /// Redaction placeholder.
         replacement: String,
     },
 }
 
+fn contains_forbidden_delimiter(s: &str) -> bool {
+    s.chars()
+        .any(|c| matches!(c, '|' | ';' | ',' | '\r' | '\n'))
+}
+
+fn sanitize_delimiters(s: &str) -> String {
+    s.chars()
+        .map(|c| {
+            if matches!(c, '|' | ';' | ',' | '\r' | '\n') {
+                '_'
+            } else {
+                c
+            }
+        })
+        .collect()
+}
+
 /// HMAC-SHA256-signed `X-Trust-Envelope` value for cross-service provenance propagation.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct SignedTrustEnvelope {
+    /// Session identifier bound into the signature.
     pub session_id: String,
+    /// Taint bitmask bound into the signature.
     pub mask: TrustBitmask,
+    /// Issuance timestamp in Unix seconds.
     pub issued_at_unix: u64,
+    /// Optional source identifiers contributing taint.
     pub sources: Vec<String>,
+    /// Lowercase hex-encoded HMAC-SHA256 signature.
     pub signature_hex: String,
 }
 
@@ -192,6 +249,46 @@ impl SignedTrustEnvelope {
         )
     }
 
+    /// Sign a new envelope, rejecting empty `session_id` or delimiter characters
+    /// (`|`, `;`, `,`, `\r`, `\n`) in `session_id` or `sources`.
+    pub fn try_sign(
+        session_id: impl Into<String>,
+        mask: TrustBitmask,
+        issued_at_unix: u64,
+        sources: Vec<String>,
+        secret: &[u8],
+    ) -> Result<Self, OadsError> {
+        let session_id = session_id.into();
+        if session_id.trim().is_empty() {
+            return Err(OadsError::InvalidSyntax(
+                "X-Trust-Envelope session_id cannot be empty".into(),
+            ));
+        }
+        if contains_forbidden_delimiter(&session_id) {
+            return Err(OadsError::InvalidSyntax(
+                "X-Trust-Envelope session_id contains forbidden delimiter characters".into(),
+            ));
+        }
+        for src in &sources {
+            if contains_forbidden_delimiter(src) {
+                return Err(OadsError::InvalidSyntax(format!(
+                    "X-Trust-Envelope source '{src}' contains forbidden delimiter characters"
+                )));
+            }
+        }
+        let payload = Self::canonical_payload(&session_id, mask, issued_at_unix, &sources);
+        let signature_hex = hmac_sha256_hex(secret, payload.as_bytes());
+        Ok(Self {
+            session_id,
+            mask,
+            issued_at_unix,
+            sources,
+            signature_hex,
+        })
+    }
+
+    /// Sign a new envelope, sanitizing delimiter characters.
+    #[deprecated(since = "0.2.0", note = "use try_sign to reject delimiter injection")]
     pub fn sign(
         session_id: impl Into<String>,
         mask: TrustBitmask,
@@ -199,19 +296,27 @@ impl SignedTrustEnvelope {
         sources: Vec<String>,
         secret: &[u8],
     ) -> Self {
-        let session_id = session_id.into();
-        let payload = Self::canonical_payload(&session_id, mask, issued_at_unix, &sources);
+        let clean_session = sanitize_delimiters(&session_id.into());
+        let clean_sources: Vec<String> = sources.iter().map(|s| sanitize_delimiters(s)).collect();
+        let payload = Self::canonical_payload(&clean_session, mask, issued_at_unix, &clean_sources);
         let signature_hex = hmac_sha256_hex(secret, payload.as_bytes());
         Self {
-            session_id,
+            session_id: clean_session,
             mask,
             issued_at_unix,
-            sources,
+            sources: clean_sources,
             signature_hex,
         }
     }
 
+    /// Verify the HMAC-SHA256 signature against `secret` in constant time.
     pub fn verify(&self, secret: &[u8]) -> bool {
+        if self.session_id.trim().is_empty()
+            || contains_forbidden_delimiter(&self.session_id)
+            || self.sources.iter().any(|s| contains_forbidden_delimiter(s))
+        {
+            return false;
+        }
         let payload = Self::canonical_payload(
             &self.session_id,
             self.mask,
@@ -221,6 +326,7 @@ impl SignedTrustEnvelope {
         verify_hmac_sha256_hex(secret, payload.as_bytes(), &self.signature_hex)
     }
 
+    /// Serialize this envelope as an `X-Trust-Envelope` header value.
     pub fn to_header_value(&self) -> String {
         let mut out = format!(
             "{};session={};ts={}",
@@ -237,6 +343,7 @@ impl SignedTrustEnvelope {
         out
     }
 
+    /// Parse and cryptographically verify an `X-Trust-Envelope` header value.
     pub fn parse_and_verify(header: &str, secret: &[u8]) -> Result<Self, OadsError> {
         let mask = TrustBitmask::parse_envelope_header(header)?;
         let mut session_id = None;
@@ -246,6 +353,12 @@ impl SignedTrustEnvelope {
         for part in header.split(';') {
             let part = part.trim();
             if let Some(v) = part.strip_prefix("session=") {
+                if v.trim().is_empty() || contains_forbidden_delimiter(v) {
+                    return Err(OadsError::TaintPolicyViolation {
+                        policy: "envelope_signature".into(),
+                        detail: "invalid session field in signed X-Trust-Envelope".into(),
+                    });
+                }
                 session_id = Some(v.to_string());
             } else if let Some(v) = part.strip_prefix("ts=") {
                 issued_at_unix = Some(v.parse::<u64>().map_err(|_| {
@@ -253,7 +366,14 @@ impl SignedTrustEnvelope {
                 })?);
             } else if let Some(v) = part.strip_prefix("sources=") {
                 if !v.is_empty() {
-                    sources = v.split(',').map(str::to_string).collect();
+                    let parsed: Vec<String> = v.split(',').map(str::to_string).collect();
+                    if parsed.iter().any(|s| contains_forbidden_delimiter(s)) {
+                        return Err(OadsError::TaintPolicyViolation {
+                            policy: "envelope_signature".into(),
+                            detail: "invalid source field in signed X-Trust-Envelope".into(),
+                        });
+                    }
+                    sources = parsed;
                 }
             } else if let Some(v) = part.strip_prefix("sig=") {
                 signature_hex = Some(v.to_string());
@@ -283,12 +403,49 @@ impl SignedTrustEnvelope {
         }
         Ok(env)
     }
+
+    /// Parse, verify HMAC-SHA256 signature, and enforce replay/expiry and future-skew windows.
+    pub fn parse_and_verify_with_window(
+        header: &str,
+        secret: &[u8],
+        now_unix: u64,
+        max_age_secs: u64,
+        max_future_skew_secs: u64,
+    ) -> Result<Self, OadsError> {
+        let env = Self::parse_and_verify(header, secret)?;
+        if now_unix > env.issued_at_unix && now_unix - env.issued_at_unix > max_age_secs {
+            return Err(OadsError::TaintPolicyViolation {
+                policy: "envelope_expiry".into(),
+                detail: format!(
+                    "X-Trust-Envelope expired (age {}s > max {}s)",
+                    now_unix - env.issued_at_unix,
+                    max_age_secs
+                ),
+            });
+        }
+        if env.issued_at_unix > now_unix && env.issued_at_unix - now_unix > max_future_skew_secs {
+            return Err(OadsError::TaintPolicyViolation {
+                policy: "envelope_skew".into(),
+                detail: format!(
+                    "X-Trust-Envelope timestamp is {}s in the future (max skew {}s)",
+                    env.issued_at_unix - now_unix,
+                    max_future_skew_secs
+                ),
+            });
+        }
+        Ok(env)
+    }
 }
 
+/// Write-gate policy enforcing the Lethal-Trifecta guard.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct TaintPolicy {
+    /// Policy name emitted in error messages.
     pub name: String,
+    /// Taint bits that trigger this policy on intersection.
     pub deny_when_taint_intersects: TrustBitmask,
+    /// Table names protected by this policy (`"*"` matches all tables).
     pub protected_tables: Vec<String>,
 }
 
@@ -369,7 +526,6 @@ mod tests {
         let clean_session = TrustBitmask::TRUSTED_SYSTEM;
         assert!(policy.check_write(clean_session, "payments").is_ok());
 
-        // Reading one scraped web row taints the session monotonically.
         let tainted_session = clean_session.join(TrustBitmask::UNTRUSTED_WEB);
         let err = policy.check_write(tainted_session, "payments").unwrap_err();
         assert_eq!(err.sqlstate(), "TT001");
@@ -382,13 +538,14 @@ mod tests {
         let mask = TrustBitmask::UNTRUSTED_WEB
             .join(TrustBitmask::NO_WRITE_TRIGGER)
             .join(TrustBitmask::INJECTION_SUSPECT);
-        let env = SignedTrustEnvelope::sign(
+        let env = SignedTrustEnvelope::try_sign(
             "sess-42",
             mask,
             1_760_000_000,
             vec!["tickets:88".into()],
             b"super-secret-key",
-        );
+        )
+        .unwrap();
         let header = env.to_header_value();
         let parsed = SignedTrustEnvelope::parse_and_verify(&header, b"super-secret-key")
             .expect("valid signature");
@@ -398,6 +555,57 @@ mod tests {
         assert!(SignedTrustEnvelope::parse_and_verify(&header, b"wrong-key").is_err());
         let tampered = header.replace("0x0248", "0x0001");
         assert!(SignedTrustEnvelope::parse_and_verify(&tampered, b"super-secret-key").is_err());
+    }
+
+    #[test]
+    fn rejects_delimiter_injection_and_mask_tag_mismatch() {
+        assert!(SignedTrustEnvelope::try_sign(
+            "sess|0x0001",
+            TrustBitmask::CLEAN,
+            100,
+            vec![],
+            b"k"
+        )
+        .is_err());
+        assert!(SignedTrustEnvelope::try_sign(
+            "sess-ok",
+            TrustBitmask::CLEAN,
+            100,
+            vec!["src,bad".into()],
+            b"k"
+        )
+        .is_err());
+        assert!(SignedTrustEnvelope::try_sign("", TrustBitmask::CLEAN, 100, vec![], b"k").is_err());
+        assert!(TrustBitmask::parse_envelope_header("mask=0x0001;tags=UNTRUSTED_WEB").is_err());
+        assert_eq!(
+            TrustBitmask::parse_envelope_header("mask=0x0008;tags=UNTRUSTED_WEB").unwrap(),
+            TrustBitmask::UNTRUSTED_WEB
+        );
+    }
+
+    #[test]
+    fn enforces_envelope_replay_and_skew_windows() {
+        let env = SignedTrustEnvelope::try_sign(
+            "sess-w",
+            TrustBitmask::UNTRUSTED_WEB,
+            1_000,
+            vec!["web:1".into()],
+            b"secret",
+        )
+        .unwrap();
+        let hdr = env.to_header_value();
+        assert!(
+            SignedTrustEnvelope::parse_and_verify_with_window(&hdr, b"secret", 1_050, 60, 10)
+                .is_ok()
+        );
+        let expired =
+            SignedTrustEnvelope::parse_and_verify_with_window(&hdr, b"secret", 1_100, 60, 10)
+                .unwrap_err();
+        assert_eq!(expired.sqlstate(), "TT001");
+        let future =
+            SignedTrustEnvelope::parse_and_verify_with_window(&hdr, b"secret", 900, 60, 10)
+                .unwrap_err();
+        assert_eq!(future.sqlstate(), "TT001");
     }
 
     #[test]

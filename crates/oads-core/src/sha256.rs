@@ -1,5 +1,5 @@
 #![forbid(unsafe_code)]
-//! Minimal pure-Rust RFC 6234 SHA-256 implementation (`#![forbid(unsafe_code)]`).
+//! Minimal pure-Rust RFC 6234 SHA-256, RFC 2104 HMAC-SHA256, and constant-time helpers.
 
 const K: [u32; 64] = [
     0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
@@ -12,6 +12,7 @@ const K: [u32; 64] = [
     0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
 ];
 
+/// Compute the 32-byte SHA-256 digest of `data`.
 pub fn sha256_bytes(data: &[u8]) -> [u8; 32] {
     let mut h: [u32; 8] = [
         0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab,
@@ -82,6 +83,7 @@ pub fn sha256_bytes(data: &[u8]) -> [u8; 32] {
     out
 }
 
+/// Compute the lowercase hex-encoded SHA-256 digest of `data`.
 pub fn sha256_hex(data: &[u8]) -> String {
     let digest = sha256_bytes(data);
     let mut s = String::with_capacity(64);
@@ -92,8 +94,50 @@ pub fn sha256_hex(data: &[u8]) -> String {
     s
 }
 
+/// Compute an OCI-formatted digest (`"sha256:<64-lowercase-hex>"`).
 pub fn oci_digest(data: &[u8]) -> String {
     format!("sha256:{}", sha256_hex(data))
+}
+
+/// Constant-time byte-slice equality check (returns `false` when lengths differ).
+pub fn constant_time_eq(a: &[u8], b: &[u8]) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    let mut diff = 0u8;
+    for (&x, &y) in a.iter().zip(b.iter()) {
+        diff |= x ^ y;
+    }
+    diff == 0
+}
+
+fn hex_nibble(b: u8) -> Option<u8> {
+    match b {
+        b'0'..=b'9' => Some(b - b'0'),
+        b'a'..=b'f' => Some(b - b'a' + 10),
+        b'A'..=b'F' => Some(b - b'A' + 10),
+        _ => None,
+    }
+}
+
+/// Decode a 64-character ASCII hex string (case-insensitive) into 32 raw bytes.
+pub fn decode_hex_32(hex: &str) -> Option<[u8; 32]> {
+    let bytes = hex.as_bytes();
+    if bytes.len() != 64 {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (i, slot) in out.iter_mut().enumerate() {
+        let hi = hex_nibble(bytes[i * 2])?;
+        let lo = hex_nibble(bytes[i * 2 + 1])?;
+        *slot = (hi << 4) | lo;
+    }
+    Some(out)
+}
+
+/// Return `true` iff `s` is `"sha256:"` followed by exactly 64 ASCII hex characters.
+pub fn is_valid_oci_sha256_digest(s: &str) -> bool {
+    s.strip_prefix("sha256:").and_then(decode_hex_32).is_some()
 }
 
 /// Pure-Rust RFC 2104 HMAC-SHA256.
@@ -130,19 +174,13 @@ pub fn hmac_sha256_hex(key: &[u8], data: &[u8]) -> String {
     s
 }
 
-/// Constant-time verification of a lowercase/uppercase hex-encoded HMAC-SHA256 digest.
+/// Constant-time verification of a 64-character hex-encoded HMAC-SHA256 digest.
 pub fn verify_hmac_sha256_hex(key: &[u8], data: &[u8], expected_hex: &str) -> bool {
-    let expected = hmac_sha256_hex(key, data);
-    let a = expected.as_bytes();
-    let b = expected_hex.as_bytes();
-    if a.len() != b.len() {
+    let Some(expected_bytes) = decode_hex_32(expected_hex) else {
         return false;
-    }
-    let mut diff = 0u8;
-    for (&x, &y) in a.iter().zip(b.iter()) {
-        diff |= x ^ y.to_ascii_lowercase();
-    }
-    diff == 0
+    };
+    let actual_bytes = hmac_sha256(key, data);
+    constant_time_eq(&actual_bytes, &expected_bytes)
 }
 
 #[cfg(test)]
@@ -163,13 +201,11 @@ mod tests {
 
     #[test]
     fn rfc_4231_hmac_sha256_vectors() {
-        // Test case 1
         let key1 = [0x0bu8; 20];
         assert_eq!(
             hmac_sha256_hex(&key1, b"Hi There"),
             "b0344c61d8db38535ca8afceaf0bf12b881dc200c9833da726e9376c2e32cff7"
         );
-        // Test case 2 ("Jefe")
         assert_eq!(
             hmac_sha256_hex(b"Jefe", b"what do ya want for nothing?"),
             "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
@@ -177,14 +213,18 @@ mod tests {
         assert!(verify_hmac_sha256_hex(
             b"Jefe",
             b"what do ya want for nothing?",
-            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
+            "5BDCC146BF60754E6A042426089575C75A003F089D2739839DEC58B964EC3843"
         ));
         assert!(!verify_hmac_sha256_hex(
             b"Jefe",
             b"what do ya want for nothing!",
             "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843"
         ));
-        // Long key > 64 bytes (Test case 6)
+        assert!(!verify_hmac_sha256_hex(
+            b"Jefe",
+            b"what do ya want for nothing?",
+            "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"
+        ));
         let key6 = [0xaau8; 131];
         assert_eq!(
             hmac_sha256_hex(
@@ -193,5 +233,21 @@ mod tests {
             ),
             "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54"
         );
+    }
+
+    #[test]
+    fn hex_and_constant_time_helpers() {
+        assert!(constant_time_eq(b"abc", b"abc"));
+        assert!(!constant_time_eq(b"abc", b"abd"));
+        assert!(!constant_time_eq(b"abc", b"ab"));
+        let valid = oci_digest(b"hello");
+        assert!(is_valid_oci_sha256_digest(&valid));
+        assert!(!is_valid_oci_sha256_digest("sha256:abc"));
+        assert!(!is_valid_oci_sha256_digest(&format!(
+            "sha256:{}",
+            "g".repeat(64)
+        )));
+        assert!(decode_hex_32(&"ab".repeat(31)).is_none());
+        assert!(decode_hex_32(&format!("{}0g", "ab".repeat(31))).is_none());
     }
 }

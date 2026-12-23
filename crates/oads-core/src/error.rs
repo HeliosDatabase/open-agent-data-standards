@@ -1,39 +1,85 @@
 #![forbid(unsafe_code)]
+//! Canonical OADS error taxonomy with deterministic SQLSTATE and HTTP status mappings.
 
 use std::fmt;
 
 /// Canonical OADS error taxonomy with deterministic SQLSTATE and HTTP mappings.
+#[non_exhaustive]
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum OadsError {
+    /// Referenced `SpecTX` proposal does not exist (`SX001` / `404`).
     ProposalNotFound(String),
-    GuardInvariantFailed { guard: String, detail: String },
-    RebaseConflict { proposal: String, conflicts: usize },
+    /// A `SpecTX` guard assertion evaluated to false (`SX002` / `422`).
+    GuardInvariantFailed {
+        /// Guard expression or identifier.
+        guard: String,
+        /// Observed diagnostic detail.
+        detail: String,
+    },
+    /// Proposal promotion conflicted with concurrent base-branch writes (`SX003` / `409`).
+    RebaseConflict {
+        /// Proposal name.
+        proposal: String,
+        /// Number of conflicting rows/keys.
+        conflicts: usize,
+    },
+    /// Proposal exceeded its configured TTL (`SX004` / `410`).
     ProposalExpired(String),
-    TaintPolicyViolation { policy: String, detail: String },
+    /// `TrustTags` provenance policy denied the operation (`TT001` / `403`).
+    TaintPolicyViolation {
+        /// Policy name.
+        policy: String,
+        /// Diagnostic detail.
+        detail: String,
+    },
+    /// Invalid `BranchGym` episode specification (`BG001` / `400`).
     InvalidGymEpisode(String),
-    TokenBudgetExceeded { requested: usize, budget: usize },
+    /// `CtxQL` pinned chunks or counts overflowed the token budget (`CX001` / `400`).
+    TokenBudgetExceeded {
+        /// Requested token count.
+        requested: usize,
+        /// Configured token budget.
+        budget: usize,
+    },
+    /// Parser or canonical codec rejected malformed input (`42601` / `400`).
     InvalidSyntax(String),
+    /// `PolySpec` binding lacks a real backing implementation (`PS001` / `501`).
     UnsupportedProtocol(String),
+    /// Requested provider capability is not implemented (`0A000` / `501`).
     FeatureNotSupported(String),
-    // Wave 2 (OADS-007..013)
+    /// `OADS-007` ToolDDL policy rejected tool execution (`TD001` / `403`).
     ToolPolicyViolation(String),
+    /// `OADS-008` LiveBind error (`LB001` / `400`).
     LiveBindingError(String),
+    /// `OADS-009` GhostBranch masking policy error (`GB001` / `400`).
     MaskPolicyError(String),
+    /// `OADS-010` AgentWASM sandbox validation failure (`AW001` / `403`).
     WasmSandboxViolation(String),
+    /// `OADS-011` SemCacheWire error (`SC001` / `400`).
     SemanticCacheError(String),
+    /// `OADS-012` ContractSQL schema violation (`CS001` / `422`).
     ContractViolation(String),
+    /// `OADS-013` DataLease access denied (`DL001` / `403`).
     LeaseDenied(String),
-    // Wave 3 (OADS-014..020)
+    /// `OADS-014` AWP protocol error (`WP001` / `400`).
     WorldProtocolError(String),
+    /// `OADS-015` KVSQL store error (`KV001` / `400`).
     KvStoreError(String),
+    /// `OADS-016` CausalTrace error (`CT001` / `400`).
     CausalTraceError(String),
+    /// `OADS-017` BudgetSQL quota/scan limit exceeded (`BS001` / `429`).
     BudgetExceeded(String),
+    /// `OADS-018` SemanticSQL similarity constraint failed (`SS001` / `422`).
     SemanticConstraintViolation(String),
+    /// `OADS-019` MeshSync blind delta error (`MS001` / `400`).
     MeshSyncError(String),
+    /// `OADS-020` ShadowCut parity mismatch (`SH001` / `409`).
     ShadowCutMismatch(String),
 }
 
 impl OadsError {
+    /// Return the 5-character SQLSTATE code for this error.
     pub fn sqlstate(&self) -> &'static str {
         match self {
             Self::ProposalNotFound(_) => "SX001",
@@ -63,6 +109,7 @@ impl OadsError {
         }
     }
 
+    /// Return the canonical HTTP status code for this error.
     pub fn http_status(&self) -> u16 {
         match self {
             Self::ProposalNotFound(_) => 404,
@@ -90,6 +137,7 @@ impl OadsError {
         }
     }
 
+    /// Return `true` if callers may safely retry the operation after backoff/rebase.
     pub fn retryable(&self) -> bool {
         matches!(self, Self::RebaseConflict { .. } | Self::BudgetExceeded(_))
     }

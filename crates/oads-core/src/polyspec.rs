@@ -3,32 +3,50 @@
 
 use crate::error::OadsError;
 
+/// Declared storage-backing fidelity of a protocol binding.
+#[non_exhaustive]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub enum FidelityLevel {
+    /// Full native wire and storage semantics.
     FullNative,
+    /// Verified subset documented explicitly.
     SubsetVerified,
+    /// Emulated at the proxy layer.
     ProxyEmulated,
+    /// No backing implementation; startup must fail closed (`PS001` / `501`).
     RefusedFailClosed,
 }
 
+/// Single protocol listener declared inside a [`PolySpecStack`].
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct ProtocolBinding {
+    /// Protocol name (e.g., `"postgres"`).
     pub protocol: String,
+    /// Listening TCP port.
     pub port: u16,
+    /// Declared backing fidelity level.
     pub fidelity: FidelityLevel,
 }
 
+/// Declarative multi-protocol stack definition (`dbstack.yaml`).
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 pub struct PolySpecStack {
+    /// Stack name.
     pub name: String,
+    /// Target engine tier.
     pub engine_tier: String,
+    /// Whether each test run isolates onto a fresh branch.
     pub branch_per_test: bool,
+    /// Protocol bindings exposed by the stack.
     pub bindings: Vec<ProtocolBinding>,
 }
 
 impl PolySpecStack {
     /// Enforce the Claims & Fail-Closed Discipline: reject startup if any requested
-    /// protocol is marked `RefusedFailClosed` instead of silently serving a façade.
+    /// protocol is marked [`FidelityLevel::RefusedFailClosed`] instead of silently serving a facade.
     pub fn validate_fail_closed(&self) -> Result<(), OadsError> {
         for b in &self.bindings {
             if b.fidelity == FidelityLevel::RefusedFailClosed {

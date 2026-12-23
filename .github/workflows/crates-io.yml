@@ -6,9 +6,10 @@ on:
       - "v[0-9]+.[0-9]+.[0-9]+*"
   workflow_dispatch:
     inputs:
-      tag:
-        description: "Existing tag to publish (e.g. v0.1.0)"
-        required: true
+      ref:
+        description: "Git ref (branch or tag) to publish (defaults to main)"
+        required: false
+        default: "main"
         type: string
 
 permissions:
@@ -21,21 +22,26 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ inputs.tag || github.ref }}
+          ref: ${{ inputs.ref || github.ref }}
       - uses: dtolnay/rust-toolchain@stable
       - name: Verify tag matches workspace version
         shell: bash
         run: |
           set -euo pipefail
-          TAG_REF="${{ inputs.tag || github.ref_name }}"
-          TAG="${TAG_REF#v}"
           WS_VER=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
-          echo "Tag: $TAG | Workspace: $WS_VER"
-          if [ "$TAG" != "$WS_VER" ]; then
-            echo "::error::Tag ($TAG) does not match workspace version ($WS_VER)"
-            exit 1
+          TARGET_REF="${{ inputs.ref || github.ref_name }}"
+          if [[ "$TARGET_REF" =~ ^v[0-9] ]]; then
+            TAG="${TARGET_REF#v}"
+            echo "Tag: $TAG | Workspace: $WS_VER"
+            if [ "$TAG" != "$WS_VER" ]; then
+              echo "::error::Tag ($TAG) does not match workspace version ($WS_VER)"
+              exit 1
+            fi
+          else
+            echo "Publishing workspace version $WS_VER from branch ref $TARGET_REF"
           fi
       - name: cargo publish (when CARGO_REGISTRY_TOKEN is configured)
+        shell: bash
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
         run: |
@@ -44,6 +50,36 @@ jobs:
             echo "CARGO_REGISTRY_TOKEN not set; skipping crates.io publish."
             exit 0
           fi
-          cargo publish -p oads-core --locked
-          sleep 20
-          cargo publish -p oads-tck --locked
+          WS_VER=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          is_published() {
+            local code
+            code=$(curl -sS -o /dev/null -w "%{http_code}" \
+              -A "oads-ci/1.0 (support@heliosdb.com)" \
+              "https://crates.io/api/v1/crates/$1/$WS_VER")
+            [ "$code" = "200" ]
+          }
+          if is_published oads-core; then
+            echo "oads-core $WS_VER already published; skipping."
+          else
+            cargo publish -p oads-core --locked
+          fi
+          echo "Waiting for oads-core $WS_VER in crates.io sparse index..."
+          indexed=0
+          for i in $(seq 1 24); do
+            if curl -fsSL -A "oads-ci/1.0 (support@heliosdb.com)" \
+              "https://index.crates.io/oa/ds/oads-core" | grep -q "\"vers\":\"$WS_VER\""; then
+              indexed=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$indexed" != "1" ]; then
+            echo "::error::Timed out waiting for oads-core $WS_VER in crates.io sparse index"
+            exit 1
+          fi
+          sleep 5
+          if is_published oads-tck; then
+            echo "oads-tck $WS_VER already published; skipping."
+          else
+            cargo publish -p oads-tck --locked
+          fi

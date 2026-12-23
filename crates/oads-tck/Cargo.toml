@@ -9,4 +9,4 @@ repository.workspace = true
 description = "Black-box conformance test runner (TCK) for Open Agent-Data Standards (OADS-001..020)."
 
 [dependencies]
-oads-core = { path = "../oads-core" }
+oads-core = { version = "0.1.0", path = "../oads-core" }

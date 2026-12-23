@@ -1,0 +1,49 @@
+name: Publish to crates.io
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]+*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Existing tag to publish (e.g. v0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish oads-core & oads-tck
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Verify tag matches workspace version
+        shell: bash
+        run: |
+          set -euo pipefail
+          TAG_REF="${{ inputs.tag || github.ref_name }}"
+          TAG="${TAG_REF#v}"
+          WS_VER=$(grep -m1 '^version = ' Cargo.toml | cut -d'"' -f2)
+          echo "Tag: $TAG | Workspace: $WS_VER"
+          if [ "$TAG" != "$WS_VER" ]; then
+            echo "::error::Tag ($TAG) does not match workspace version ($WS_VER)"
+            exit 1
+          fi
+      - name: cargo publish (when CARGO_REGISTRY_TOKEN is configured)
+        env:
+          CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ -z "${CARGO_REGISTRY_TOKEN:-}" ]; then
+            echo "CARGO_REGISTRY_TOKEN not set; skipping crates.io publish."
+            exit 0
+          fi
+          cargo publish -p oads-core --locked
+          sleep 20
+          cargo publish -p oads-tck --locked

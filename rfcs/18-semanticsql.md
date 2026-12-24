@@ -172,8 +172,7 @@ Teams on **PostgreSQL (`pgvector`), MySQL 9 (`VECTOR`), or Oracle 23ai/26ai (`VE
 ### 60-Second Quickstart
 
 ```bash
-# 1. Install vendor-neutral CLI & proxy
-cargo install semanticsql   # or: docker run -p 5442:5442 ghcr.io/heliosdatabase/semanticsql
+# 1. Install vendor-neutral CLI & proxy (no public release yet)
 
 # 2. Compile SemanticSQL DDL into PG/MySQL/Oracle migration + start wire proxy
 semanticsql compile --dialect postgres schema.sem.sql -o migration_001.sql

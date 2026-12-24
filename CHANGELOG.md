@@ -7,7 +7,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 ## [Unreleased]
 
 ### Removed
-- Install commands from the quickstarts of `rfcs/01`, `rfcs/03`, `rfcs/05`, and `rfcs/06`. The script they called is not available, and these tools have no packaged release yet.
+- Install commands from the quickstarts of `rfcs/01` to `rfcs/08` and `rfcs/14` to `rfcs/20`. The script, packages, and images they named are not available, and these tools have no packaged release yet.
 
 ## [0.2.0] - 2026-12-23
 

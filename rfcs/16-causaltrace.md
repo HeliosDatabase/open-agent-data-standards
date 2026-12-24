@@ -159,8 +159,7 @@ Teams running **PostgreSQL, MySQL, or Oracle** with OpenTelemetry today can depl
 ### 60-Second Quickstart
 
 ```bash
-# 1. Install vendor-neutral CLI & proxy tap
-cargo install causaltrace   # or: docker run ghcr.io/heliosdatabase/causaltrace
+# 1. Install vendor-neutral CLI & proxy tap (no public release yet)
 
 # 2. Wrap existing PG/MySQL/Oracle connection + OTel collector
 causaltrace tap \

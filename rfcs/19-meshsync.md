@@ -159,8 +159,7 @@ Teams running **PostgreSQL, MySQL, or Oracle** in the cloud alongside local edge
 ### 60-Second Quickstart
 
 ```bash
-# 1. Install vendor-neutral sync daemon
-cargo install meshsync   # or: docker run -p 8443:8443 ghcr.io/heliosdatabase/meshsync
+# 1. Install vendor-neutral sync daemon (no public release yet)
 
 # 2. Start Blind ZKE Cloud Relay backed by existing PG, MySQL, or Oracle
 meshsync relay \

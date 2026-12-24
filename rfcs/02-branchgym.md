@@ -202,8 +202,7 @@ AI researchers and ML platform teams can turn **any existing PostgreSQL, MySQL, 
 ### 60-Second CLI Quickstart
 
 ```bash
-# 1. Install MIT-licensed BranchGym CLI & Python SDK
-pip install branchgym
+# 1. Install MIT-licensed BranchGym CLI & Python SDK (no public release yet)
 
 # 2. Capture an anonymized snapshot directly from existing Postgres, MySQL, or Oracle
 branchgym capture "postgres://readonly:***@staging-pg:5432/erp" \

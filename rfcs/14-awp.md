@@ -251,8 +251,7 @@ Teams using **PostgreSQL, MySQL, or Oracle** today can adopt AWP in 60 seconds w
 ### 60-Second Quickstart
 
 ```bash
-# 1. Install vendor-neutral CLI & broker
-cargo install awp-broker   # or: docker run -p 5439:5439 -p 8090:8090 ghcr.io/heliosdatabase/awp-broker
+# 1. Install vendor-neutral CLI & broker (no public release yet)
 
 # 2. Point awp-broker at existing PostgreSQL, MySQL, or Oracle
 awp-broker init --upstream "postgres://app:pass@prod-pg:5432/agents" --schema awp_sys

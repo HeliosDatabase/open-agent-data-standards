@@ -201,8 +201,7 @@ Teams running **PostgreSQL, MySQL, or Oracle** can enforce gas budgets and monet
 ### 60-Second Quickstart
 
 ```bash
-# 1. Install vendor-neutral proxy
-cargo install budgetsql-proxy   # or: docker run -p 5441:5441 -p 8402:8402 ghcr.io/heliosdatabase/budgetsql-proxy
+# 1. Install vendor-neutral proxy (no public release yet)
 
 # 2. Launch in front of existing PG, MySQL, or Oracle with tariffs + HTTP 402/AP2
 budgetsql-proxy serve \

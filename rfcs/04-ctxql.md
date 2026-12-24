@@ -235,8 +235,7 @@ Developers can adopt `CtxQL` immediately over existing **PostgreSQL (`pgvector` 
 ### 60-Second CLI & Python SDK Quickstart
 
 ```bash
-# 1. Install Apache-2.0 ctxql compiler/proxy & MIT Python SDK
-pip install ctxql
+# 1. Install Apache-2.0 ctxql compiler/proxy & MIT Python SDK (no public release yet)
 
 # 2. Run CtxQL compiler over an existing PostgreSQL, MySQL, or Oracle database
 ctxql serve --upstream "postgres://app:***@prod-pg:5432/app" --port 8095

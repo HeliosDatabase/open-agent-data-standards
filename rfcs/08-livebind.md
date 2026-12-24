@@ -206,8 +206,8 @@ Teams using **PostgreSQL, MySQL, or Oracle** can stream live RFC-6902 / AG-UI up
 ### 60-Second Quickstart
 
 ```bash
-# 1. Run the Apache-2.0 LiveBind server against PostgreSQL (Logical Replication / LISTEN), MySQL (Binlog), or Oracle (CQN)
-npx @heliosdb/livebind-cli serve \
+# 1. Run the Apache-2.0 LiveBind server against PostgreSQL (Logical Replication / LISTEN), MySQL (Binlog), or Oracle (CQN); no public release yet
+livebind serve \
   --dsn "postgres://livebind_ro@db.internal:5432/app" \
   --cdc pgoutput \
   --jwt-jwks "https://auth.example.com/.well-known/jwks.json" \

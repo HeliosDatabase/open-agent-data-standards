@@ -210,8 +210,7 @@ Teams migrating between **any combination of PostgreSQL, MySQL, Oracle, or Helio
 ### 60-Second Quickstart
 
 ```bash
-# 1. Install vendor-neutral CLI & proxy
-cargo install shadowcut   # or: docker run -p 5443:5443 ghcr.io/heliosdatabase/shadowcut
+# 1. Install vendor-neutral CLI & proxy (no public release yet)
 
 # 2. Mirror live PostgreSQL / MySQL / Oracle traffic asynchronously to candidate target
 shadowcut mirror \

@@ -171,8 +171,7 @@ Inference teams running **vLLM, SGLang, LMCache, or NVIDIA Dynamo** can drop `kv
 ### 60-Second Quickstart
 
 ```bash
-# 1. Install vendor-neutral Python/Rust connector plugin
-pip install kvsql-connector
+# 1. Install vendor-neutral Python/Rust connector plugin (no public release yet)
 
 # 2. Initialize KV metadata & blob tables on existing PostgreSQL, MySQL, or Oracle
 kvsql-connector init --dsn "postgres://llm:pass@db.internal:5432/kvcache" --zke-kms env:KVSQL_TENANT_KEY

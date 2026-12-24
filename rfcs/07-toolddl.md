@@ -292,8 +292,7 @@ Any engineering team can adopt **ToolDDL** in 60 seconds in front of existing **
 ### 60-Second Quickstart
 
 ```bash
-# 1. Install standalone tool (single static binary)
-cargo install toolddl-cli   # or: brew install HeliosDatabase/tap/toolddl
+# 1. Install standalone tool (single static binary; no public release yet)
 
 # 2. Initialize the _toolddl_catalog metadata schema and apply your SQL tool DDL
 toolddl apply \

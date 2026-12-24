@@ -189,8 +189,7 @@ Developers can replace heavy local and CI database Compose stacks in 60 secondsâ
 ### 60-Second CLI Quickstart
 
 ```bash
-# 1. Install Apache-2.0 polyspec CLI
-curl -fsSL https://get.openagentdata.org/polyspec | sh
+# 1. Install Apache-2.0 polyspec CLI (no public release yet)
 
 # 2. Compile your existing 16 GB docker-compose.yml into dbstack.yaml
 polyspec --from-compose ./docker-compose.yml --out ./dbstack.yaml

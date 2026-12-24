@@ -203,8 +203,7 @@ Teams stuck on legacy multi-service stacks can export their existing services in
 ### 60-Second CLI Quickstart
 
 ```bash
-# 1. Install MIT-licensed mind CLI
-curl -fsSL https://get.openagentdata.org/mind | sh
+# 1. Install MIT-licensed mind CLI (no public release yet)
 
 # 2. Export a legacy 4-service soup (Postgres + Pinecone + Neo4j + local skills) into 1 .mind OCI image
 mind export \

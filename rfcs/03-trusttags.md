@@ -228,8 +228,7 @@ Organizations can enforce cell-level taint tracking in front of existing **Postg
 ### 60-Second CLI Quickstart
 
 ```bash
-# 1. Install Apache-2.0 trusttags-proxy
-curl -fsSL https://get.openagentdata.org/trusttags | sh
+# 1. Install Apache-2.0 trusttags-proxy (no packaged release yet; source: https://github.com/HeliosDatabase/trusttags)
 
 # 2. Define column defaults & taint policies
 cat <<'EOF' > taint-policy.sql

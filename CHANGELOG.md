@@ -4,6 +4,11 @@ All notable changes to the Open Agent-Data Standards (`OADS`) workspace, RFCs, `
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and crate versions follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Removed
+- Install commands from the quickstarts of `rfcs/01`, `rfcs/03`, `rfcs/05`, and `rfcs/06`. The script they called is not available, and these tools have no packaged release yet.
+
 ## [0.2.0] - 2026-12-23
 
 ### Added

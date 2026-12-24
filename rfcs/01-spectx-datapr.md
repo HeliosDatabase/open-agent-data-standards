@@ -331,8 +331,7 @@ Developers and enterprises do **not** need to migrate off PostgreSQL, MySQL, or 
 ### 60-Second CLI Quickstart
 
 ```bash
-# 1. Install vendor-neutral Apache-2.0 proxy & CLI
-curl -fsSL https://get.openagentdata.org/spectx | sh
+# 1. Install vendor-neutral Apache-2.0 proxy & CLI (no packaged release yet; source: https://github.com/HeliosDatabase/spectx)
 
 # 2. Wrap an existing PostgreSQL, MySQL, or Oracle database
 spectx-proxy \
